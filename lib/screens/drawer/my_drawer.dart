@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
-// 新しいデモページをインポート
+
+// importパスを相対パスに変更
+import '../../module/firestore_service.dart';
 import '../setting/setting_screen.dart';
-import '../spotify_alignment/spotify_alignment_screen.dart';
+// import '../spotify_alignment/spotify_alignment_screen.dart'; // Spotifyを削除したためコメントアウト
 
 class MyDrawer extends StatelessWidget {
   const MyDrawer({super.key});
 
   @override
   Widget build(BuildContext context) {
+    // サービスをインスタンス化
+    final FirestoreService _firestoreService = FirestoreService();
+
     return Drawer(
       backgroundColor: const Color(0xFF29282D),
       child: ListView(
@@ -21,64 +26,51 @@ class MyDrawer extends StatelessWidget {
                 Icon(Icons.account_circle, size: 60, color: Colors.white),
                 SizedBox(height: 10),
                 Text(
-                  'User_0010',
+                  'User_0010', // ユーザー名
                   style: TextStyle(color: Colors.white, fontSize: 18),
                 ),
               ],
             ),
           ),
-
-          // ▼▼▼ Spotify連携項目を追加 ▼▼▼
-          ListTile(
-            leading: Icon(
-              Icons.link_outlined,
-              color: Colors.green[400],
-            ), // Spotify風のアイコン
-            title: const Text(
-              'Spotify連携',
-              style: TextStyle(color: Colors.white),
-            ),
-            onTap: () {
-              Navigator.pop(context); // ドロワーを閉じる
-              // Spotify連携ページへ遷移
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const SpotifyAlignmentScreen(),
-                ),
-              );
-            },
-          ),
-          // ▲▲▲ ここまで追加 ▲▲▲
-
-          // ▼▼▼ 設定項目のonTapを修正 ▼▼▼
+          // ListTile( // Spotifyを削除したためコメントアウト
+          //   leading: Icon(Icons.link_outlined, color: Colors.green[400]),
+          //   title: const Text('Spotify連携', style: TextStyle(color: Colors.white)),
+          //   onTap: () {
+          //     Navigator.pop(context);
+          //     Navigator.push(
+          //       context,
+          //       MaterialPageRoute(builder: (context) => const SpotifyAlignmentScreen()),
+          //     );
+          //   },
+          // ),
           ListTile(
             leading: const Icon(Icons.settings_outlined, color: Colors.white),
             title: const Text('設定', style: TextStyle(color: Colors.white)),
             onTap: () {
-              Navigator.pop(context); // ドロワーを閉じる
-              // 設定ページへ遷移
+              Navigator.pop(context);
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const SettingScreen()),
               );
             },
           ),
-
-          // ▲▲▲ ここまで修正 ▲▲▲
           ListTile(
             leading: const Icon(Icons.info_outline, color: Colors.white),
             title: const Text('アプリについて', style: TextStyle(color: Colors.white)),
             onTap: () {
-              Navigator.pop(context); // ドロワーを閉じる
+              Navigator.pop(context);
             },
           ),
           const Divider(color: Colors.grey),
+
+          // ログアウト処理
           ListTile(
             leading: Icon(Icons.logout_outlined, color: Colors.grey[600]),
             title: Text('ログアウト', style: TextStyle(color: Colors.grey[600])),
-            onTap: () {
-              Navigator.pop(context); // ドロワーを閉じる
+            onTap: () async {
+              Navigator.pop(context); // 最初にドロワーを閉じる
+              await _firestoreService.signOut();
+              // AuthGateが自動でログイン画面に遷移させる
             },
           ),
         ],
