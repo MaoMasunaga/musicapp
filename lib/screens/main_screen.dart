@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
-
-// 画面のインポート (すべて相対パス)
+import 'package:cloud_firestore/cloud_firestore.dart'; // 追加
+import '../../module/firestore_service.dart'; // 追加
 import 'home/home_screen.dart';
 import 'search/search_screen.dart';
 import 'event/event_screen.dart';
 import 'map/map_screen.dart';
 import 'artist_support/artist_support_screen.dart';
-
-// AppBarから遷移する画面のインポート (すべて相対パス)
+import 'home/create_post_screen.dart';
 import 'drawer/my_drawer.dart';
 import 'profile/profile_screen.dart';
 import 'notification/notification_screen.dart';
@@ -22,14 +21,31 @@ class SnsScreen extends StatefulWidget {
 
 class _SnsScreenState extends State<SnsScreen> {
   int _currentIndex = 0;
+  final FirestoreService _firestoreService = FirestoreService();
 
-  final List<Widget> _pages = [
-    const HomeScreen(),
-    const SearchScreen(),
-    const EventScreen(),
-    const MapScreen(),
-    const ArtistSupportScreen(),
-  ];
+  // ホーム画面の状態を操作するためのキー
+  final GlobalKey<HomeScreenState> _homeScreenKey =
+      GlobalKey<HomeScreenState>();
+
+  late List<Widget> _pages;
+
+  @override
+  void initState() {
+    super.initState();
+    _pages = [
+      HomeScreen(key: _homeScreenKey), // キーを渡す
+      SearchScreen(
+        // 検索結果をホームにストックするコールバックを渡す
+        onStock: (String title, Widget content) {
+          _homeScreenKey.currentState?.addTabFromExternal(title, content);
+          setState(() => _currentIndex = 0); // ホームに戻る
+        },
+      ),
+      const EventScreen(),
+      const MapScreen(),
+      const ArtistSupportScreen(),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,75 +55,128 @@ class _SnsScreenState extends State<SnsScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: Builder(
-          builder: (BuildContext context) {
-            return IconButton(
-              icon: const Icon(Icons.menu),
-              onPressed: () {
-                Scaffold.of(context).openDrawer();
-              },
-            );
-          },
+          builder:
+              (context) => IconButton(
+                icon: const Icon(Icons.menu),
+                onPressed: () => Scaffold.of(context).openDrawer(),
+              ),
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.person_outline, size: 28),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const ProfileScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.notifications_outlined, size: 28),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const NotificationScreen(),
+            onPressed:
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
                 ),
+          ),
+          // 通知アイコン (バッジ付き)
+          StreamBuilder<int>(
+            stream: _firestoreService.getUnreadNotificationsCount(),
+            builder: (context, snapshot) {
+              int count = snapshot.data ?? 0;
+              return Stack(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.notifications_outlined, size: 28),
+                    onPressed: () {
+                      _firestoreService.markNotificationsAsRead(); // 既読にする
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const NotificationScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  if (count > 0)
+                    Positioned(
+                      right: 8,
+                      top: 8,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 12,
+                          minHeight: 12,
+                        ),
+                      ),
+                    ),
+                ],
               );
             },
           ),
-          IconButton(
-            icon: const Icon(Icons.chat_bubble_outline, size: 28),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const MessageScreen()),
+          // DMアイコン (バッジ付き)
+          StreamBuilder<int>(
+            stream: _firestoreService.getUnreadMessagesCount(),
+            builder: (context, snapshot) {
+              int count = snapshot.data ?? 0;
+              return Stack(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.chat_bubble_outline, size: 28),
+                    onPressed:
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const MessageScreen(),
+                          ),
+                        ),
+                  ),
+                  if (count > 0)
+                    Positioned(
+                      right: 8,
+                      top: 8,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 12,
+                          minHeight: 12,
+                        ),
+                      ),
+                    ),
+                ],
               );
             },
           ),
           const SizedBox(width: 8),
         ],
       ),
-
-      body: _pages[_currentIndex],
-
+      body: IndexedStack(
+        // ページの状態を保持するためにIndexedStack推奨
+        index: _currentIndex,
+        children: _pages,
+      ),
       floatingActionButton:
           _currentIndex == 0
               ? FloatingActionButton(
-                onPressed: () {
-                  _showPostForm(context);
-                },
+                onPressed:
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const CreatePostScreen(),
+                      ),
+                    ),
                 backgroundColor: Colors.orangeAccent,
                 child: const Icon(Icons.send, color: Colors.white),
               )
               : null,
-
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         backgroundColor: const Color(0xFF29282D),
-        selectedItemColor: Colors.orangeAccent, // 選択中の色
+        selectedItemColor: Colors.orangeAccent,
         unselectedItemColor: Colors.grey[600],
         showSelectedLabels: false,
         showUnselectedLabels: false,
         currentIndex: _currentIndex,
-        onTap: (index) {
-          setState(() {
-            _currentIndex = index;
-          });
-        },
+        onTap: (index) => setState(() => _currentIndex = index),
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
           BottomNavigationBarItem(icon: Icon(Icons.search), label: 'Search'),
@@ -125,108 +194,6 @@ class _SnsScreenState extends State<SnsScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  // 投稿フォームをモーダルで表示するメソッド
-  void _showPostForm(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (BuildContext context) {
-        return Container(
-          // (中身は省略。過去のコードを貼り付け)
-          height: MediaQuery.of(context).size.height * 0.9,
-          decoration: BoxDecoration(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(25)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              children: [
-                Container(
-                  width: 40,
-                  height: 5,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.grey[700],
-                    borderRadius: BorderRadius.circular(2.5),
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.account_circle,
-                            size: 40,
-                            color: Colors.grey[400],
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextField(
-                              maxLines: null,
-                              keyboardType: TextInputType.multiline,
-                              decoration: InputDecoration(
-                                hintText: "今、何をしていますか？",
-                                hintStyle: TextStyle(color: Colors.grey[500]),
-                                border: InputBorder.none,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 0,
-                                ),
-                              ),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Spacer(),
-                      Row(
-                        children: [
-                          IconButton(
-                            icon: const Icon(
-                              Icons.image_outlined,
-                              color: Colors.grey,
-                            ),
-                            onPressed: () {
-                              /* 画像選択処理 */
-                            },
-                          ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.gif_box_outlined,
-                              color: Colors.grey,
-                            ),
-                            onPressed: () {
-                              /* GIF選択処理 */
-                            },
-                          ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.music_note_outlined,
-                              color: Colors.grey,
-                            ),
-                            onPressed: () {
-                              /* ミュージック選択処理 */
-                            },
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

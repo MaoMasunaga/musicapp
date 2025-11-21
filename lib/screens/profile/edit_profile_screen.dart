@@ -1,4 +1,8 @@
+import 'dart:io'; // File型
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart'; // 画像選択
+import '../../module/firestore_service.dart';
+import 'package:cloud_firestore/cloud_firestore.dart'; // DocumentSnapshot用
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -8,38 +12,154 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  // フォームの入力を管理するためのコントローラー
-  late TextEditingController _usernameController;
-  late TextEditingController _profileTextController;
-  late TextEditingController _xLinkController;
-  late TextEditingController _instaLinkController;
-  late TextEditingController _spotifyLinkController;
+  final FirestoreService _firestoreService = FirestoreService();
+  final ImagePicker _picker = ImagePicker();
+
+  // コントローラー
+  late TextEditingController _usernameController; // 表示用（編集不可にする場合も）
+  late TextEditingController _displayNameController;
+  late TextEditingController _bioController;
   late TextEditingController _favoriteSongController;
+
+  // 画像管理
+  File? _newIconFile;
+  File? _newHeaderFile;
+  String? _currentIconUrl;
+  String? _currentHeaderUrl;
+
+  bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    // 既存のデータをダミーで初期化
-    _usernameController = TextEditingController(text: '江藤 真和');
-    _profileTextController = TextEditingController(
-      text: '福岡情報ITクリエイター専門学校 3年。\nFlutterとFirebaseでアプリ開発してます📱',
-    );
-    _xLinkController = TextEditingController();
-    _instaLinkController = TextEditingController();
-    _spotifyLinkController = TextEditingController();
-    _favoriteSongController = TextEditingController(text: 'Inferno');
+    _usernameController = TextEditingController();
+    _displayNameController = TextEditingController();
+    _bioController = TextEditingController();
+    _favoriteSongController = TextEditingController();
+
+    _loadCurrentUser();
   }
 
   @override
   void dispose() {
-    // コントローラーを破棄
     _usernameController.dispose();
-    _profileTextController.dispose();
-    _xLinkController.dispose();
-    _instaLinkController.dispose();
-    _spotifyLinkController.dispose();
+    _displayNameController.dispose();
+    _bioController.dispose();
     _favoriteSongController.dispose();
     super.dispose();
+  }
+
+  // 現在のプロフィール情報を読み込んでフォームにセット
+  Future<void> _loadCurrentUser() async {
+    final uid = _firestoreService.currentUserId;
+    if (uid == null) return;
+
+    // FirestoreServiceに本来は getUserStream ではなく get メソッドもあると良いが、
+    // ここでは簡易的にStreamの最初の値を取得するか、直接Firestoreを叩く
+    // (今回は直接FirestoreService経由でデータ取得メソッドを作る手間を省き、Firestoreを直接参照例)
+    // 良い設計にするならServiceに `Future<DocumentSnapshot> getUser(String uid)` を作るべきですが
+    // 既存の `getCurrentUserStream` を使って1回だけ取得します。
+
+    var snapshot = await _firestoreService.getCurrentUserStream().first;
+    if (snapshot.exists) {
+      var data = snapshot.data() as Map<String, dynamic>;
+      setState(() {
+        _usernameController.text = data['username'] ?? '';
+        _displayNameController.text = data['displayName'] ?? '';
+        _bioController.text = data['bio'] ?? '';
+        _currentIconUrl = data['iconUrl'];
+        _currentHeaderUrl = data['headerUrl'];
+
+        var favSong = data['favoriteSong'] as Map<String, dynamic>?;
+        _favoriteSongController.text = favSong?['trackName'] ?? '';
+      });
+    }
+  }
+
+  // 画像を選択するメソッド
+  Future<void> _pickImage(bool isHeader) async {
+    final XFile? pickedFile = await _picker.pickImage(
+      source: ImageSource.gallery,
+    );
+    if (pickedFile != null) {
+      setState(() {
+        if (isHeader) {
+          _newHeaderFile = File(pickedFile.path);
+        } else {
+          _newIconFile = File(pickedFile.path);
+        }
+      });
+    }
+  }
+
+  // 保存処理
+  Future<void> _saveProfile() async {
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      String? iconUrl = _currentIconUrl;
+      String? headerUrl = _currentHeaderUrl;
+      String uid = _firestoreService.currentUserId!;
+
+      // 1. 新しいアイコンがあればアップロード
+      if (_newIconFile != null) {
+        iconUrl = await _firestoreService.uploadImage(
+          _newIconFile!,
+          'user_icons/$uid.jpg',
+        );
+      }
+
+      // 2. 新しいヘッダーがあればアップロード
+      if (_newHeaderFile != null) {
+        headerUrl = await _firestoreService.uploadImage(
+          _newHeaderFile!,
+          'user_headers/$uid.jpg',
+        );
+      }
+
+      // 3. Firestoreを更新
+      String result = await _firestoreService.updateUserProfile(
+        displayName: _displayNameController.text,
+        bio: _bioController.text,
+        iconUrl: iconUrl,
+        headerUrl: headerUrl,
+        favoriteSong: _favoriteSongController.text,
+      );
+
+      if (result == "success") {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('プロフィールを更新しました')));
+          Navigator.pop(context); // 戻る
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('エラー: $result'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('エラーが発生しました: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted)
+        setState(() {
+          _isLoading = false;
+        });
+    }
   }
 
   @override
@@ -50,222 +170,196 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         backgroundColor: const Color(0xFF29282D),
         elevation: 0,
         leading: TextButton(
-          onPressed: () {
-            Navigator.pop(context); // 閉じる
-          },
-          child: Text('キャンセル', style: TextStyle(color: Colors.white)),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('キャンセル', style: TextStyle(color: Colors.white)),
         ),
-        leadingWidth: 100, // 'キャンセル'テキストのため幅を広げる
-        title: Text('プロフィールを編集', style: TextStyle(fontSize: 18)),
+        leadingWidth: 100,
+        title: const Text('プロフィールを編集', style: TextStyle(fontSize: 16)),
         centerTitle: true,
         actions: [
-          TextButton(
-            onPressed: () {
-              // TODO: 保存処理を実装
-              Navigator.pop(context); // 保存して閉じる
-            },
-            child: const Text(
-              '保存',
-              style: TextStyle(
-                color: Colors.orangeAccent, // 保存ボタンを強調
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
+          _isLoading
+              ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16.0),
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.orangeAccent,
+                    ),
+                  ),
+                ),
+              )
+              : TextButton(
+                onPressed: _saveProfile,
+                child: const Text(
+                  '保存',
+                  style: TextStyle(
+                    color: Colors.orangeAccent,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
               ),
-            ),
-          ),
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0),
         child: Column(
           children: [
-            // 1. ヘッダーとアイコンの編集
-            _buildImageEditors(context),
+            // 1. ヘッダーとアイコンの編集エリア
+            SizedBox(
+              height: 200,
+              child: Stack(
+                alignment: Alignment.bottomLeft,
+                children: [
+                  // ヘッダー画像
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 150,
+                    child: GestureDetector(
+                      onTap: () => _pickImage(true), // ヘッダー選択
+                      child: Container(
+                        color: Colors.grey[800],
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (_newHeaderFile != null)
+                              Image.file(_newHeaderFile!, fit: BoxFit.cover)
+                            else if (_currentHeaderUrl != null &&
+                                _currentHeaderUrl!.isNotEmpty)
+                              Image.network(
+                                _currentHeaderUrl!,
+                                fit: BoxFit.cover,
+                              )
+                            else
+                              const Icon(
+                                Icons.camera_alt,
+                                color: Colors.white54,
+                              ),
+
+                            // オーバーレイ
+                            Container(
+                              color: Colors.black26,
+                              child: const Center(
+                                child: Icon(
+                                  Icons.camera_alt_outlined,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  // アイコン画像
+                  Positioned(
+                    bottom: 0,
+                    left: 16,
+                    child: GestureDetector(
+                      onTap: () => _pickImage(false), // アイコン選択
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF29282D),
+                          shape: BoxShape.circle,
+                        ),
+                        child: CircleAvatar(
+                          radius: 40,
+                          backgroundColor: Colors.grey[700],
+                          backgroundImage:
+                              _newIconFile != null
+                                  ? FileImage(_newIconFile!)
+                                  : (_currentIconUrl != null &&
+                                      _currentIconUrl!.isNotEmpty)
+                                  ? NetworkImage(_currentIconUrl!)
+                                      as ImageProvider
+                                  : null,
+                          child:
+                              (_newIconFile == null &&
+                                      (_currentIconUrl == null ||
+                                          _currentIconUrl!.isEmpty))
+                                  ? const Icon(
+                                    Icons.camera_alt_outlined,
+                                    color: Colors.white,
+                                  )
+                                  : null,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 24),
 
-            // 2. フォーム (Columnでまとめる)
-            _buildEditForm(),
+            // 2. 入力フォーム
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              child: Column(
+                children: [
+                  _buildTextField(
+                    controller: _displayNameController,
+                    label: '名前（表示名）',
+                  ),
+                  const SizedBox(height: 16),
+                  _buildTextField(
+                    controller: _bioController,
+                    label: '自己紹介',
+                    maxLines: 3,
+                  ),
+                  const SizedBox(height: 16),
+                  _buildTextField(
+                    controller: _favoriteSongController,
+                    label: 'お気に入りの楽曲',
+                  ),
+                  const SizedBox(height: 16),
+                  // ユーザーID (編集不可)
+                  TextField(
+                    controller: _usernameController,
+                    enabled: false,
+                    style: const TextStyle(color: Colors.grey),
+                    decoration: InputDecoration(
+                      labelText: 'ユーザーID',
+                      labelStyle: const TextStyle(color: Colors.grey),
+                      filled: true,
+                      fillColor: Colors.black26,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  // ヘッダーとアイコンの編集エリア
-  Widget _buildImageEditors(BuildContext context) {
-    return SizedBox(
-      height: 200, // スタック全体の高さ
-      child: Stack(
-        clipBehavior: Clip.none, // アイコンがはみ出るのを許可
-        alignment: Alignment.bottomLeft,
-        children: [
-          // ヘッダー画像エリア
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 150,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                // 既存のヘッダー画像
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.grey[800],
-                    image: const DecorationImage(
-                      image: NetworkImage('https://picsum.photos/800/400'),
-                      fit: BoxFit.cover,
-                      opacity: 0.7, // 編集ボタンを目立たせるため少し暗く
-                    ),
-                  ),
-                ),
-                // ヘッダー編集ボタン
-                Center(
-                  child: IconButton(
-                    icon: const Icon(Icons.camera_alt_outlined, size: 30),
-                    color: Colors.white,
-                    onPressed: () {
-                      // TODO: ヘッダー画像ピッカーを起動
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // アイコン画像エリア
-          Positioned(
-            bottom: 0,
-            left: 16, // 左端からの距離
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // アイコンの背景枠
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF29282D),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const CircleAvatar(
-                    radius: 40,
-                    backgroundColor: Colors.orangeAccent,
-                    child: Icon(Icons.person, size: 40, color: Colors.white),
-                  ),
-                ),
-                // アイコン編集ボタン
-                CircleAvatar(
-                  radius: 44, // 枠より少し大きく
-                  backgroundColor: Colors.black.withOpacity(0.4),
-                  child: IconButton(
-                    icon: const Icon(Icons.camera_alt_outlined, size: 24),
-                    color: Colors.white,
-                    onPressed: () {
-                      // TODO: アイコン画像ピッカーを起動
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // フォームセクション
-  Widget _buildEditForm() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ユーザー名
-        _buildTextField(controller: _usernameController, label: 'ユーザー名'),
-        const SizedBox(height: 16),
-        // プロフィール文
-        _buildTextField(
-          controller: _profileTextController,
-          label: 'プロフィール文',
-          maxLines: 5, // 複数行
-        ),
-        const SizedBox(height: 24),
-        // SNSリンク
-        Text('アカウントリンク', style: TextStyle(color: Colors.grey[400])),
-        const SizedBox(height: 8),
-        _buildSocialLinkField(
-          controller: _xLinkController,
-          label: 'X (Twitter)',
-          icon: Icons.alternate_email,
-        ),
-        _buildSocialLinkField(
-          controller: _instaLinkController,
-          label: 'Instagram',
-          icon: Icons.camera_alt_outlined,
-        ),
-        _buildSocialLinkField(
-          controller: _spotifyLinkController,
-          label: 'Spotify',
-          icon: Icons.music_note_outlined,
-        ),
-        const SizedBox(height: 24),
-        // お気に入りの楽曲
-        Text('お気に入りの楽曲', style: TextStyle(color: Colors.grey[400])),
-        const SizedBox(height: 8),
-        _buildTextField(
-          controller: _favoriteSongController,
-          label: '楽曲名',
-          hint: '（将来的にSpotifyから検索）',
-        ),
-        const SizedBox(height: 40), // 下部の余白
-      ],
-    );
-  }
-
-  // 汎用的なテキストフィールド
   Widget _buildTextField({
     required TextEditingController controller,
     required String label,
-    String? hint,
     int maxLines = 1,
   }) {
-    return TextFormField(
+    return TextField(
       controller: controller,
       maxLines: maxLines,
       style: const TextStyle(color: Colors.white),
       decoration: InputDecoration(
         labelText: label,
         labelStyle: TextStyle(color: Colors.grey[400]),
-        hintText: hint,
-        hintStyle: TextStyle(color: Colors.grey[600]),
         filled: true,
         fillColor: Colors.grey[850],
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide.none,
-        ),
-      ),
-    );
-  }
-
-  // SNSリンク用のテキストフィールド
-  Widget _buildSocialLinkField({
-    required TextEditingController controller,
-    required String label,
-    required IconData icon,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8.0),
-      child: TextFormField(
-        controller: controller,
-        style: const TextStyle(color: Colors.white),
-        decoration: InputDecoration(
-          prefixIcon: Icon(icon, color: Colors.grey[400]),
-          labelText: label,
-          labelStyle: TextStyle(color: Colors.grey[400]),
-          filled: true,
-          fillColor: Colors.grey[850],
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: BorderSide.none,
-          ),
         ),
       ),
     );

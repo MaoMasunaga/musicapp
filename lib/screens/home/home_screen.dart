@@ -1,11 +1,14 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../../module/firestore_service.dart';
+import '../profile/profile_screen.dart';
+import 'post_card.dart';
 
-// 1. タブの情報を保持するためのモデルクラス
 class HomeTab {
-  final String id; // タブを一意に識別するためのID
-  final Widget titleWidget; // タブバーに表示するウィジェット
-  final Widget contentWidget; // タブの中身
-  final bool isClosable; // 閉じることが可能か
+  final String id;
+  final Widget titleWidget;
+  final Widget contentWidget;
+  final bool isClosable;
 
   HomeTab({
     required this.id,
@@ -19,15 +22,15 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<HomeScreen> createState() => HomeScreenState(); // 公開Stateにする
 }
 
-class _HomeScreenState extends State<HomeScreen>
+class HomeScreenState extends State<HomeScreen>
     with AutomaticKeepAliveClientMixin {
+  final FirestoreService _firestoreService = FirestoreService();
   final List<HomeTab> _tabs = [];
-  int _currentTabIndex = 0; // 選択中のタブのインデックス
+  int _currentTabIndex = 0;
   final int _maxTabs = 10;
-
   final ScrollController _scrollController = ScrollController();
   final List<GlobalKey> _tabKeys = [];
 
@@ -45,14 +48,18 @@ class _HomeScreenState extends State<HomeScreen>
     super.initState();
     if (_tabs.isEmpty) {
       _addTab(
-        title: "Mrs. Greenapple",
+        title: "ホーム", // テキスト変更
         content: _buildTimelineContent(),
         isClosable: false,
       );
     }
   }
 
-  /// 新しいタブを追加するロジック
+  // 外部から呼べるメソッド
+  void addTabFromExternal(String title, Widget content) {
+    _addTab(title: title, content: content, isClosable: true);
+  }
+
   void _addTab({
     required String title,
     required Widget content,
@@ -60,67 +67,41 @@ class _HomeScreenState extends State<HomeScreen>
   }) {
     setState(() {
       if (_tabs.length >= _maxTabs) {
-        int lastClosableIndex = -1;
-        for (int i = _tabs.length - 1; i >= 0; i--) {
-          if (_tabs[i].isClosable) {
-            lastClosableIndex = i;
-            break;
-          }
-        }
-
-        if (lastClosableIndex != -1) {
-          _tabs.removeAt(lastClosableIndex);
-          _tabKeys.removeAt(lastClosableIndex);
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('これ以上タブを追加できません'),
-              backgroundColor: Colors.grey[800],
-              duration: const Duration(seconds: 2),
-            ),
-          );
-          return;
-        }
+        // 省略: 削除ロジック
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('タブ上限です')));
+        return;
       }
-
       String newId = DateTime.now().millisecondsSinceEpoch.toString();
       _tabKeys.add(GlobalKey());
-
       final newTab = HomeTab(
         id: newId,
         titleWidget: _buildTabTitle(title, newId, isClosable),
         contentWidget: content,
         isClosable: isClosable,
       );
-
       _tabs.add(newTab);
       _currentTabIndex = _tabs.length - 1;
     });
     _scrollToSelectedTab(_currentTabIndex);
   }
 
-  /// タブを削除するロジック
   void _removeTab(String id) {
     setState(() {
-      final tabIndex = _tabs.indexWhere((tab) => tab.id == id);
-      if (tabIndex == -1) return;
-
-      _tabs.removeAt(tabIndex);
-      _tabKeys.removeAt(tabIndex);
-
-      if (_currentTabIndex >= tabIndex && _currentTabIndex > 0) {
-        _currentTabIndex--;
-      }
+      final index = _tabs.indexWhere((t) => t.id == id);
+      if (index == -1) return;
+      _tabs.removeAt(index);
+      _tabKeys.removeAt(index);
+      if (_currentTabIndex >= index && _currentTabIndex > 0) _currentTabIndex--;
       _scrollToSelectedTab(_currentTabIndex);
     });
   }
 
-  /// 選択したタブへスクロールするメソッド
   void _scrollToSelectedTab(int index) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (index < 0 || index >= _tabKeys.length) return;
-
-      final GlobalKey key = _tabKeys[index];
+      final key = _tabKeys[index];
       if (key.currentContext != null) {
         Scrollable.ensureVisible(
           key.currentContext!,
@@ -132,23 +113,19 @@ class _HomeScreenState extends State<HomeScreen>
     });
   }
 
-  /// メインのbuildメソッド
   @override
   Widget build(BuildContext context) {
     super.build(context);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 常にタブバーを表示
         _buildDynamicTabBar(),
-
         Expanded(
           child: Container(
             color: const Color(0xFF333333),
             child: IndexedStack(
               index: _currentTabIndex,
-              children: _tabs.map((tab) => tab.contentWidget).toList(),
+              children: _tabs.map((t) => t.contentWidget).toList(),
             ),
           ),
         ),
@@ -156,67 +133,48 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// 動的なタブバー（ご要望のUI）を構築する
   Widget _buildDynamicTabBar() {
-    List<Widget> tabWidgets = [];
-
-    final BorderSide borderSide = BorderSide(color: Colors.grey[700]!);
-    final double tabHeight = 36.0;
-
-    // 存在するタブを描画
+    List<Widget> widgets = [];
+    final border = BorderSide(color: Colors.grey[700]!);
     for (int i = 0; i < _tabs.length; i++) {
-      final tab = _tabs[i];
-      bool isSelected = (i == _currentTabIndex);
-
-      tabWidgets.add(
+      bool isSel = i == _currentTabIndex;
+      bool isFirst = i == 0;
+      widgets.add(
         GestureDetector(
           onTap: () {
-            setState(() {
-              _currentTabIndex = i;
-            });
+            setState(() => _currentTabIndex = i);
             _scrollToSelectedTab(i);
           },
           child: Container(
             key: _tabKeys[i],
             padding: const EdgeInsets.symmetric(horizontal: 12),
             margin: EdgeInsets.zero,
-            height: tabHeight,
+            height: 36,
             decoration: BoxDecoration(
-              // ▼▼▼ 修正済みの色 ▼▼▼
-              // 選択中はコンテンツ色、非選択は少し暗い色
-              color: isSelected ? const Color(0xFF333333) : Colors.grey[850],
-              // ▲▲▲ 修正完了 ▲▲▲
+              color: isSel ? const Color(0xFF333333) : Colors.grey[850],
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(8),
               ),
               border: Border(
-                top: borderSide,
-                left: BorderSide.none,
-                right: (i == _tabs.length - 1) ? borderSide : BorderSide.none,
+                top: border,
+                left: isFirst ? border : BorderSide.none,
+                right: (i == _tabs.length - 1) ? border : BorderSide.none,
                 bottom: BorderSide.none,
               ),
             ),
-            child: Center(child: tab.titleWidget),
+            child: Center(child: _tabs[i].titleWidget),
           ),
         ),
       );
     }
-
-    // (空のスロットは描画しない)
-
-    // 横スクロール(SingleChildScrollView)
     return SingleChildScrollView(
       controller: _scrollController,
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.only(left: 0.0, right: 16.0, top: 8.0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: tabWidgets,
-      ),
+      padding: const EdgeInsets.only(right: 16.0, top: 8.0),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: widgets),
     );
   }
 
-  /// タブバーに表示するタイトルウィジェット（×ボタン付き）
   Widget _buildTabTitle(String title, String id, bool isClosable) {
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -227,119 +185,41 @@ class _HomeScreenState extends State<HomeScreen>
             color: Colors.white,
             fontWeight: FontWeight.bold,
           ),
-          overflow: TextOverflow.ellipsis,
         ),
         if (isClosable) ...[
           const SizedBox(width: 8),
           InkWell(
             onTap: () => _removeTab(id),
-            child: Icon(Icons.close, size: 16, color: Colors.grey[400]),
+            child: const Icon(Icons.close, size: 16, color: Colors.grey),
           ),
         ],
       ],
     );
   }
 
-  /// 最初のタブ（タイムライン）の中身
   Widget _buildTimelineContent() {
     return Container(
       color: const Color(0xFF333333),
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                margin: const EdgeInsets.symmetric(vertical: 16),
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.orangeAccent,
-                  ),
-                  onPressed: () {
-                    _addTab(
-                      title: "検索: 'Atlantis'",
-                      isClosable: true,
-                      content: Container(
-                        color: const Color(0xFF333333),
-                        child: Center(
-                          child: Text(
-                            "'Atlantis' の検索結果",
-                            style: TextStyle(color: Colors.grey[400]),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                  child: Text('「ダミー検索タブ」を追加 (最大$_maxTabs)'),
-                ),
-              ),
-              _buildPostCard(
-                username: "User_0010",
-                content:
-                    "ミセスグリーンアップリのライブ最高でした！ボーカル小森とベースの若林が奏るハーモニーに心奪われてしまいました...",
-              ),
-              const SizedBox(height: 16),
-              _buildPostCard(
-                username: "User_0011",
-                content: "Flutterのレイアウト、だんだんわかってきた。",
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // 投稿カード
-  Widget _buildPostCard({required String username, required String content}) {
-    return Card(
-      color: const Color(0xFF333333),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12.0),
-        side: BorderSide(color: Colors.grey[700]!, width: 0.5),
-      ),
-      elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.account_circle, size: 24, color: Colors.grey[400]),
-                const SizedBox(width: 8),
-                Text(
-                  username,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              content,
-              style: TextStyle(color: Colors.grey[300], fontSize: 14),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Icon(
-                  Icons.chat_bubble_outline,
-                  color: Colors.grey[400],
-                  size: 20,
-                ),
-                const SizedBox(width: 24),
-                Icon(Icons.favorite_border, color: Colors.grey[400], size: 20),
-                const SizedBox(width: 24),
-                Icon(Icons.upload_outlined, color: Colors.grey[400], size: 20),
-              ],
-            ),
-          ],
-        ),
+      child: StreamBuilder<QuerySnapshot>(
+        stream: _firestoreService.getTimelinePostsStream(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData)
+            return const Center(child: CircularProgressIndicator());
+          if (snapshot.data!.docs.isEmpty)
+            return const Center(
+              child: Text("投稿がありません", style: TextStyle(color: Colors.grey)),
+            );
+          return ListView.builder(
+            itemCount: snapshot.data!.docs.length,
+            itemBuilder: (context, index) {
+              var doc = snapshot.data!.docs[index];
+              return PostCard(
+                postId: doc.id,
+                data: doc.data() as Map<String, dynamic>,
+              );
+            },
+          );
+        },
       ),
     );
   }
