@@ -2,21 +2,26 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../module/firestore_service.dart';
+import '../message/chat_screen.dart'; // DM遷移用
 
 // ==========================================
 // 1. ハブ画面 (一覧)
 // ==========================================
-class CompanionHubScreen extends StatelessWidget {
+class CompanionHubScreen extends StatefulWidget {
   const CompanionHubScreen({super.key});
+  @override
+  State<CompanionHubScreen> createState() => _CompanionHubScreenState();
+}
 
-  String _formatDate(Timestamp timestamp) {
-    return DateFormat('yyyy/MM/dd').format(timestamp.toDate());
-  }
+class _CompanionHubScreenState extends State<CompanionHubScreen> {
+  final FirestoreService _service = FirestoreService();
+  bool _showMyPosts = false;
+
+  String _formatDate(Timestamp timestamp) =>
+      DateFormat('yyyy/MM/dd').format(timestamp.toDate());
 
   @override
   Widget build(BuildContext context) {
-    final FirestoreService firestoreService = FirestoreService();
-
     return Scaffold(
       backgroundColor: const Color(0xFF29282D),
       appBar: AppBar(
@@ -25,176 +30,251 @@ class CompanionHubScreen extends StatelessWidget {
         elevation: 0,
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const CreateCompanionScreen(),
+        onPressed:
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const CreateCompanionScreen()),
             ),
-          );
-        },
         backgroundColor: Colors.orangeAccent,
         child: const Icon(Icons.add, color: Colors.white),
       ),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: firestoreService.getCompanionPostsStream(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            return const Center(
-              child: Text("募集中の投稿はありません", style: TextStyle(color: Colors.grey)),
-            );
-          }
-
-          return ListView.builder(
-            itemCount: snapshot.data!.docs.length,
-            itemBuilder: (context, index) {
-              var data =
-                  snapshot.data!.docs[index].data() as Map<String, dynamic>;
-              return Card(
-                color: const Color(0xFF333333),
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+      body: Column(
+        children: [
+          // トグルボタン
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: ToggleButtons(
+              isSelected: [!_showMyPosts, _showMyPosts],
+              onPressed: (index) => setState(() => _showMyPosts = index == 1),
+              borderRadius: BorderRadius.circular(20),
+              fillColor: Colors.orangeAccent,
+              selectedColor: Colors.black,
+              color: Colors.white,
+              borderColor: Colors.grey,
+              selectedBorderColor: Colors.orangeAccent,
+              children: const [
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: Text("募集中の一覧"),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 16,
-                            backgroundImage:
-                                (data['creatorIconUrl'] != null &&
-                                        data['creatorIconUrl'] != "")
-                                    ? NetworkImage(data['creatorIconUrl'])
-                                    : null,
-                            child:
-                                (data['creatorIconUrl'] == null ||
-                                        data['creatorIconUrl'] == "")
-                                    ? const Icon(Icons.person, size: 20)
-                                    : null,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            data['creatorName'] ?? '名無し',
-                            style: const TextStyle(color: Colors.grey),
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.orangeAccent.withOpacity(0.2),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              _formatDate(data['eventDate']),
-                              style: const TextStyle(
-                                color: Colors.orangeAccent,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: Text("自分の投稿"),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: StreamBuilder<QuerySnapshot>(
+              stream:
+                  _showMyPosts
+                      ? _service.getMyCompanionPostsStream()
+                      : _service.getCompanionPostsStream(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting)
+                  return const Center(child: CircularProgressIndicator());
+                if (!snapshot.hasData || snapshot.data!.docs.isEmpty)
+                  return const Center(
+                    child: Text(
+                      "投稿はありません",
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  );
+
+                return ListView.builder(
+                  itemCount: snapshot.data!.docs.length,
+                  itemBuilder: (context, index) {
+                    var doc = snapshot.data!.docs[index];
+                    var data = doc.data() as Map<String, dynamic>;
+                    bool isMyPost =
+                        data['creatorUid'] == _service.currentUserId;
+                    bool isFulfilled = data['status'] == 'fulfilled';
+
+                    return Opacity(
+                      opacity: isFulfilled ? 0.5 : 1.0,
+                      child: Card(
+                        color: const Color(0xFF333333),
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (isFulfilled)
+                                const Chip(
+                                  label: Text(
+                                    "成立済み",
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              Text(
+                                "${data['artistName']} - ${data['eventName']}",
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
                               ),
-                            ),
+                              Text(
+                                "${_formatDate(data['eventDate'])} @ ${data['venueName']}",
+                                style: TextStyle(color: Colors.grey[400]),
+                              ),
+                              const Divider(color: Colors.grey),
+                              Text(
+                                data['comment'] ?? '',
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  if (isMyPost) ...[
+                                    // 自分の投稿: 編集・削除・希望者確認
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.edit,
+                                        color: Colors.grey,
+                                      ),
+                                      onPressed: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder:
+                                                (_) => CreateCompanionScreen(
+                                                  existingDoc: doc,
+                                                ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.delete,
+                                        color: Colors.red,
+                                      ),
+                                      onPressed: () async {
+                                        await _service.deleteCompanionPost(
+                                          doc.id,
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(width: 8),
+                                    ElevatedButton(
+                                      onPressed:
+                                          () => Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder:
+                                                  (_) =>
+                                                      CompanionRequestsScreen(
+                                                        postId: doc.id,
+                                                      ),
+                                            ),
+                                          ),
+                                      child: const Text("希望者を確認"),
+                                    ),
+                                  ] else if (!isFulfilled) ...[
+                                    // 他人の投稿: マッチング希望
+                                    ElevatedButton(
+                                      onPressed: () async {
+                                        await _service.requestCompanionMatch(
+                                          doc.id,
+                                        );
+                                        if (mounted)
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text("マッチングを希望しました"),
+                                            ),
+                                          );
+                                      },
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.blue,
+                                      ),
+                                      child: const Text(
+                                        "マッチング希望",
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        "${data['artistName']} - ${data['eventName']}",
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
                         ),
                       ),
-                      Text(
-                        "@ ${data['venueName']}",
-                        style: TextStyle(color: Colors.grey[400], fontSize: 14),
-                      ),
-                      const Divider(color: Colors.grey),
-                      Text(
-                        data['comment'] ?? '',
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
 // ==========================================
-// 2. 投稿画面
+// 2. 投稿・編集画面
 // ==========================================
 class CreateCompanionScreen extends StatefulWidget {
-  const CreateCompanionScreen({super.key});
-
+  final DocumentSnapshot? existingDoc;
+  const CreateCompanionScreen({super.key, this.existingDoc});
   @override
   State<CreateCompanionScreen> createState() => _CreateCompanionScreenState();
 }
 
 class _CreateCompanionScreenState extends State<CreateCompanionScreen> {
-  final FirestoreService _firestoreService = FirestoreService();
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final FirestoreService _service = FirestoreService();
+  final _formKey = GlobalKey<FormState>();
+  final _artistCtrl = TextEditingController();
+  final _eventCtrl = TextEditingController();
+  final _venueCtrl = TextEditingController();
+  final _commentCtrl = TextEditingController();
+  DateTime? _date;
 
-  final TextEditingController _artistController = TextEditingController();
-  final TextEditingController _eventController = TextEditingController();
-  final TextEditingController _venueController = TextEditingController();
-  final TextEditingController _commentController = TextEditingController();
-  DateTime? _selectedDate;
-  bool _isLoading = false;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.existingDoc != null) {
+      var data = widget.existingDoc!.data() as Map<String, dynamic>;
+      _artistCtrl.text = data['artistName'];
+      _eventCtrl.text = data['eventName'];
+      _venueCtrl.text = data['venueName'];
+      _commentCtrl.text = data['comment'];
+      _date = (data['eventDate'] as Timestamp).toDate();
+    }
+  }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate() || _selectedDate == null) {
-      if (_selectedDate == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('日程を選択してください'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-      return;
+    if (!_formKey.currentState!.validate() || _date == null) return;
+    String res;
+    if (widget.existingDoc != null) {
+      res = await _service.updateCompanionPost(
+        postId: widget.existingDoc!.id,
+        artistName: _artistCtrl.text,
+        eventName: _eventCtrl.text,
+        venueName: _venueCtrl.text,
+        eventDate: _date!,
+        comment: _commentCtrl.text,
+      );
+    } else {
+      res = await _service.addCompanionPost(
+        artistName: _artistCtrl.text,
+        eventName: _eventCtrl.text,
+        venueName: _venueCtrl.text,
+        eventDate: _date!,
+        comment: _commentCtrl.text,
+      );
     }
-    setState(() => _isLoading = true);
-
-    String result = await _firestoreService.addCompanionPost(
-      artistName: _artistController.text,
-      eventName: _eventController.text,
-      venueName: _venueController.text,
-      eventDate: _selectedDate!,
-      comment: _commentController.text,
-    );
-
-    setState(() => _isLoading = false);
-
-    if (mounted) {
-      if (result == "success") {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('募集を投稿しました'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('エラー: $result'), backgroundColor: Colors.red),
-        );
-      }
-    }
+    if (mounted && res == "success") Navigator.pop(context);
   }
 
   @override
@@ -202,9 +282,8 @@ class _CreateCompanionScreenState extends State<CreateCompanionScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF29282D),
       appBar: AppBar(
-        title: const Text('同行者を募集'),
+        title: Text(widget.existingDoc != null ? '募集を編集' : '同行者を募集'),
         backgroundColor: const Color(0xFF29282D),
-        elevation: 0,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -212,24 +291,20 @@ class _CreateCompanionScreenState extends State<CreateCompanionScreen> {
           key: _formKey,
           child: Column(
             children: [
-              _buildTextField(_artistController, 'アーティスト名', Icons.person),
-              const SizedBox(height: 16),
-              _buildTextField(_eventController, '公演名', Icons.music_note),
-              const SizedBox(height: 16),
-              _buildTextField(_venueController, '会場名', Icons.location_on),
-              const SizedBox(height: 16),
+              _tf(_artistCtrl, 'アーティスト名'),
+              const SizedBox(height: 10),
+              _tf(_eventCtrl, '公演名'),
+              const SizedBox(height: 10),
+              _tf(_venueCtrl, '会場名'),
+              const SizedBox(height: 10),
               ListTile(
-                tileColor: Colors.grey[850],
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                leading: const Icon(Icons.calendar_today, color: Colors.grey),
                 title: Text(
-                  _selectedDate == null
-                      ? '日程を選択'
-                      : DateFormat('yyyy/MM/dd').format(_selectedDate!),
+                  _date == null
+                      ? "日程を選択"
+                      : DateFormat('yyyy/MM/dd').format(_date!),
                   style: const TextStyle(color: Colors.white),
                 ),
+                tileColor: Colors.grey[800],
                 onTap: () async {
                   final d = await showDatePicker(
                     context: context,
@@ -237,33 +312,13 @@ class _CreateCompanionScreenState extends State<CreateCompanionScreen> {
                     firstDate: DateTime.now(),
                     lastDate: DateTime(2100),
                   );
-                  if (d != null) setState(() => _selectedDate = d);
+                  if (d != null) setState(() => _date = d);
                 },
               ),
-              const SizedBox(height: 16),
-              _buildTextField(
-                _commentController,
-                'コメント (条件など)',
-                Icons.comment,
-                maxLines: 3,
-              ),
-              const SizedBox(height: 32),
-              _isLoading
-                  ? const CircularProgressIndicator()
-                  : SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _submit,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.orangeAccent,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                      ),
-                      child: const Text(
-                        '募集する',
-                        style: TextStyle(color: Colors.white, fontSize: 18),
-                      ),
-                    ),
-                  ),
+              const SizedBox(height: 10),
+              _tf(_commentCtrl, 'コメント', maxLines: 3),
+              const SizedBox(height: 20),
+              ElevatedButton(onPressed: _submit, child: const Text("保存")),
             ],
           ),
         ),
@@ -271,28 +326,86 @@ class _CreateCompanionScreenState extends State<CreateCompanionScreen> {
     );
   }
 
-  Widget _buildTextField(
-    TextEditingController ctrl,
-    String label,
-    IconData icon, {
-    int maxLines = 1,
-  }) {
-    return TextFormField(
-      controller: ctrl,
-      maxLines: maxLines,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(color: Colors.grey),
-        prefixIcon: Icon(icon, color: Colors.grey),
-        filled: true,
-        fillColor: Colors.grey[850],
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide.none,
+  Widget _tf(TextEditingController c, String l, {int maxLines = 1}) =>
+      TextFormField(
+        controller: c,
+        maxLines: maxLines,
+        style: const TextStyle(color: Colors.white),
+        decoration: InputDecoration(
+          labelText: l,
+          filled: true,
+          fillColor: Colors.grey[850],
         ),
+      );
+}
+
+// ==========================================
+// 3. 申請一覧 & 承認画面
+// ==========================================
+class CompanionRequestsScreen extends StatelessWidget {
+  final String postId;
+  const CompanionRequestsScreen({super.key, required this.postId});
+
+  @override
+  Widget build(BuildContext context) {
+    final FirestoreService _service = FirestoreService();
+    return Scaffold(
+      backgroundColor: const Color(0xFF29282D),
+      appBar: AppBar(
+        title: const Text('マッチング希望者'),
+        backgroundColor: const Color(0xFF29282D),
       ),
-      validator: (v) => (v == null || v.isEmpty) ? '必須項目です' : null,
+      body: StreamBuilder<QuerySnapshot>(
+        stream: _service.getCompanionRequestsStream(postId),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData || snapshot.data!.docs.isEmpty)
+            return const Center(
+              child: Text("希望者はまだいません", style: TextStyle(color: Colors.grey)),
+            );
+
+          return ListView.builder(
+            itemCount: snapshot.data!.docs.length,
+            itemBuilder: (context, index) {
+              var doc = snapshot.data!.docs[index];
+              var data = doc.data() as Map<String, dynamic>;
+              return ListTile(
+                title: Text(
+                  data['requesterName'] ?? '名無し',
+                  style: const TextStyle(color: Colors.white),
+                ),
+                subtitle: Text(
+                  "Status: ${data['status']}",
+                  style: const TextStyle(color: Colors.grey),
+                ),
+                trailing:
+                    data['status'] == 'pending'
+                        ? ElevatedButton(
+                          onPressed: () async {
+                            String res = await _service.approveCompanionMatch(
+                              postId,
+                              data['requesterUid'],
+                            );
+                            if (!res.startsWith('error') && context.mounted) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder:
+                                      (_) => ChatScreen(
+                                        chatRoomId: res,
+                                        receiverName: data['requesterName'],
+                                      ),
+                                ),
+                              );
+                            }
+                          },
+                          child: const Text("承認してDM"),
+                        )
+                        : const Icon(Icons.check, color: Colors.green),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }
