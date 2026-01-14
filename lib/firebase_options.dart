@@ -85,4 +85,5 @@ class DefaultFirebaseOptions {
     storageBucket: 'music-app-2dafb.firebasestorage.app',
     measurementId: 'G-PVHJ1882GQ',
   );
+
 }
