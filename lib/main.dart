@@ -4,11 +4,26 @@ import 'firebase_options.dart';
 
 // 認証状態を監視する AuthGate をインポート
 import 'screens/auth/auth_gate.dart';
+import 'module/notification_service.dart';
+
+// バックグラウンドメッセージハンドラ
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(message) async {
+  await Firebase.initializeApp();
+  await NotificationService().handleBackgroundMessage(message);
+}
 
 void main() async {
   // Flutterアプリ起動前にFirebaseを初期化する
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  
+  // バックグラウンドメッセージハンドラを登録
+  await NotificationService().registerBackgroundHandler(_firebaseMessagingBackgroundHandler);
+  
+  // 通知サービスを初期化
+  await NotificationService().initialize();
+  
   runApp(const SnsApp());
 }
 

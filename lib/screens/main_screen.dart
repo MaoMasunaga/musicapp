@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart'; // 追加
 import '../../module/firestore_service.dart'; // 追加
 import 'home/home_screen.dart';
 import 'search/search_screen.dart';
