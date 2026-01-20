@@ -1,1 +1,29 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"music-app-2dafb","appId":"1:964860737761:android:8f4bc56351de789140dfa0","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"music-app-2dafb","configurations":{"android":"1:964860737761:android:8f4bc56351de789140dfa0","ios":"1:964860737761:ios:319e5de133de436c40dfa0","macos":"1:964860737761:ios:319e5de133de436c40dfa0","web":"1:964860737761:web:7d37d1eb431ed1fc40dfa0","windows":"1:964860737761:web:96bd85d989a9c5ed40dfa0"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "music-app-2dafb",
+          "appId": "1:964860737761:android:8f4bc56351de789140dfa0",
+          "fileOutput": "android/app/google-services.json"
+        }
+      }
+    },
+    "dart": {
+      "lib/firebase_options.dart": {
+        "projectId": "music-app-2dafb",
+        "configurations": {
+          "android": "1:964860737761:android:8f4bc56351de789140dfa0",
+          "ios": "1:964860737761:ios:319e5de133de436c40dfa0",
+          "macos": "1:964860737761:ios:319e5de133de436c40dfa0",
+          "web": "1:964860737761:web:7d37d1eb431ed1fc40dfa0",
+          "windows": "1:964860737761:web:96bd85d989a9c5ed40dfa0"
+        }
+      }
+    }
+  },
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs20"
+  }
+}

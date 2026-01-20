@@ -92,12 +92,18 @@ class NotificationService {
         print('Message also contained a notification: ${message.notification}');
         _showLocalNotification(message);
       }
+
+      // 通知タイプに応じた処理
+      _handleNotificationData(message.data);
     });
 
     // バックグラウンドメッセージハンドラ
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
       print('Message clicked!');
       print('Message data: ${message.data}');
+      
+      // 通知をクリックされた時の処理
+      _handleNotificationClick(message.data);
     });
 
     _initialized = true;
@@ -221,5 +227,61 @@ class NotificationService {
       body,
       platformChannelSpecifics,
     );
+  }
+
+  /// 通知データを処理
+  void _handleNotificationData(Map<String, dynamic> data) {
+    final String? type = data['type'];
+    
+    print('Notification type: $type');
+    
+    switch (type) {
+      case 'directMessage':
+        print('DM受信: ${data['senderUid']}');
+        // DM受信時の処理
+        break;
+      case 'like':
+        print('いいね受信: ${data['senderUid']}');
+        // いいね受信時の処理
+        break;
+      case 'reply':
+        print('返信受信: ${data['senderUid']}');
+        // 返信受信時の処理
+        break;
+      case 'follow':
+        print('フォロー受信: ${data['senderUid']}');
+        // フォロー受信時の処理
+        break;
+      default:
+        print('Unknown notification type: $type');
+    }
+  }
+
+  /// 通知をクリックされた時の処理
+  void _handleNotificationClick(Map<String, dynamic> data) {
+    final String? type = data['type'];
+    
+    print('Notification clicked - type: $type');
+    
+    switch (type) {
+      case 'directMessage':
+        // DMの詳細画面に遷移
+        print('Navigate to chat room: ${data['chatRoomId']}');
+        break;
+      case 'like':
+        // 投稿の詳細画面に遷移
+        print('Navigate to post: ${data['postId']}');
+        break;
+      case 'reply':
+        // 投稿の詳細画面に遷移
+        print('Navigate to post: ${data['postId']}');
+        break;
+      case 'follow':
+        // ユーザープロフィール画面に遷移
+        print('Navigate to user profile: ${data['senderUid']}');
+        break;
+      default:
+        print('Unknown notification click type: $type');
+    }
   }
 }

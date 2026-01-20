@@ -1,7 +1,6 @@
 {
   "name": "functions",
   "description": "Cloud Functions for MusicApp",
-  "type": "module",
   "scripts": {
     "build": "tsc",
     "start": "npm run build && firebase emulators:start --only functions",
@@ -9,7 +8,7 @@
     "logs": "firebase functions:log"
   },
   "engines": {
-    "node": "18"
+    "node": "20"
   },
   "main": "lib/index.js",
   "dependencies": {
@@ -17,7 +16,8 @@
     "firebase-functions": "^5.0.0"
   },
   "devDependencies": {
-    "typescript": "^5.0.0",
-    "@types/node": "^20.0.0"
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.19.30",
+    "typescript": "^5.0.0"
   }
 }

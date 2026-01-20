@@ -9,75 +9,6 @@ admin.initializeApp();
 const db = admin.firestore();
 const messaging = admin.messaging();
 
-// Firestore notifications コレクションに新しい通知が追加されたときのトリガー
-export const sendPushNotificationOnNewNotification = functions
-  .region("asia-northeast1")
-  .firestore
-  .document("users/{userId}/notifications/{notificationId}")
-  .onCreate(async (snap, context) => {
-    const notification = snap.data();
-    const recipientUserId = context.params.userId;
-
-    try {
-      // 受信者のFCMトークンを取得
-      const userDoc = await db.collection("users").doc(recipientUserId).get();
-      
-      if (!userDoc.exists) {
-        console.log(`User document not found for ${recipientUserId}`);
-        return;
-      }
-
-      const fcmToken = userDoc.data()?.fcmToken;
-      
-      if (!fcmToken) {
-        console.log(`No FCM token for user ${recipientUserId}`);
-        return;
-      }
-
-      // 通知のタイプに応じてタイトルとメッセージを変更
-      let title = "通知";
-      let body = "新しい通知があります";
-
-      const senderName = notification.senderName || "不明なユーザー";
-
-      switch (notification.type) {
-        case "like":
-          title = "いいね！";
-          body = `${senderName}さんがあなたの投稿にいいねしました`;
-          break;
-        case "reply":
-          title = "返信";
-          body = `${senderName}さんが返信しました: ${notification.text || ""}`;
-          break;
-        case "follow":
-          title = "フォロー";
-          body = `${senderName}さんがあなたをフォローしました`;
-          break;
-        default:
-          body = `${senderName}さんから通知があります`;
-      }
-
-      // FCMメッセージを送信
-      const message = {
-        notification: {
-          title: title,
-          body: body,
-        },
-        data: {
-          type: notification.type,
-          senderUid: notification.senderUid,
-          postId: notification.postId || "",
-          timestamp: new Date().toISOString(),
-        },
-        token: fcmToken,
-      };
-
-      await messaging.send(message);
-      console.log(`Push notification sent to ${recipientUserId}`);
-    } catch (error) {
-      console.error(`Error sending push notification: ${error}`);
-    }
-  });
 
 // フォロー時のプッシュ通知（別のトリガー）
 export const sendFollowNotification = functions
@@ -244,28 +175,29 @@ export const sendReplyNotification = functions
   });
 
 // DM（メッセージ）時のプッシュ通知
+// chat_rooms/{chatRoomId}/messages/{messageId} を監視
 export const sendDirectMessageNotification = functions
   .region("asia-northeast1")
   .firestore
-  .document("chats/{chatId}/messages/{messageId}")
+  .document("chat_rooms/{chatRoomId}/messages/{messageId}")
   .onCreate(async (snap, context) => {
     const message = snap.data();
-    const chatId = context.params.chatId;
+    const chatRoomId = context.params.chatRoomId;
 
     try {
-      // チャット情報を取得
-      const chatDoc = await db.collection("chats").doc(chatId).get();
-      if (!chatDoc.exists) {
-        console.log(`Chat document not found: ${chatId}`);
+      // チャットルーム情報を取得
+      const chatRoomDoc = await db.collection("chat_rooms").doc(chatRoomId).get();
+      if (!chatRoomDoc.exists) {
+        console.log(`Chat room document not found: ${chatRoomId}`);
         return;
       }
 
-      const chatData = chatDoc.data();
-      const participants = chatData?.participants || [];
-      const senderUid = message.senderUid;
+      const chatRoomData = chatRoomDoc.data();
+      const members = chatRoomData?.members || [];
+      const senderUid = message.senderId;
 
       // 送信者以外のメンバーに通知を送信
-      for (const recipientUid of participants) {
+      for (const recipientUid of members) {
         if (recipientUid === senderUid) {
           continue; // 送信者には送信しない
         }
@@ -282,10 +214,7 @@ export const sendDirectMessageNotification = functions
           continue;
         }
 
-        const senderDoc = await db.collection("users").doc(senderUid).get();
-        const senderName = senderDoc.exists
-          ? senderDoc.data()?.displayName || "不明なユーザー"
-          : "不明なユーザー";
+        const senderName = message.senderName || "不明なユーザー";
 
         const pushMessage = {
           notification: {
@@ -295,15 +224,15 @@ export const sendDirectMessageNotification = functions
           data: {
             type: "directMessage",
             senderUid: senderUid,
-            chatId: chatId,
+            chatRoomId: chatRoomId,
             messageId: context.params.messageId,
             timestamp: new Date().toISOString(),
           },
           token: fcmToken,
         };
 
-        await admin.messaging().send(pushMessage);
-        console.log(`Direct message notification sent to ${recipientUid}`);
+        await messaging.send(pushMessage);
+        console.log(`Direct message notification sent to ${recipientUid} from ${senderUid}`);
       }
     } catch (error) {
       console.error(`Error sending direct message notification: ${error}`);
