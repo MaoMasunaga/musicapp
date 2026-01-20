@@ -45,5 +45,9 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSUserNotificationUsageDescription</key>
+	<string>We need your permission to send you notifications about upcoming concerts and events.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>We need access to your calendar to help you manage concert schedules.</string>
 </dict>
 </plist>

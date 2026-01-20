@@ -2,7 +2,6 @@ import 'dart:io'; // File型
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart'; // 画像選択
 import '../../module/firestore_service.dart';
-import 'package:cloud_firestore/cloud_firestore.dart'; // DocumentSnapshot用
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});

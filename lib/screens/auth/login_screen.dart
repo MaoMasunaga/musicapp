@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 // importパスを相対パスに変更
 import '../../module/firestore_service.dart';
+import '../../module/notification_service.dart';
 import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -41,7 +42,13 @@ class _LoginScreenState extends State<LoginScreen> {
       _isLoading = false;
     });
 
-    if (result != "success") {
+    if (result == "success") {
+      // ログイン成功後、FCMトークンを取得して保存
+      String? token = await NotificationService().getToken();
+      if (token != null) {
+        await _firestoreService.saveFCMToken(token);
+      }
+    } else {
       setState(() {
         _errorMessage = result;
       });
