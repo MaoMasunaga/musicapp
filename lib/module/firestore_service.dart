@@ -243,6 +243,24 @@ class FirestoreService {
         .map((doc) => doc.exists);
   }
 
+  // フォロー中の一覧を取得
+  Stream<QuerySnapshot> getFollowingListStream(String uid) {
+    return _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('following')
+        .snapshots();
+  }
+
+  // フォロワーの一覧を取得
+  Stream<QuerySnapshot> getFollowersListStream(String uid) {
+    return _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('followers')
+        .snapshots();
+  }
+
   // ユーザーをブロック / 解除する
   Future<void> toggleBlock(String targetUid) async {
     if (currentUserId == null) return;
@@ -368,6 +386,7 @@ class FirestoreService {
         'replyCount': 0,
         'repostCount': 0,
         'likedBy': [], // いいねした人のリスト
+        'isRepost': false, // 追加
       });
       return "success";
     } catch (e) {
@@ -388,6 +407,16 @@ class FirestoreService {
   Stream<QuerySnapshot> getUserPostsStream(String uid) {
     return _firestore
         .collection('posts')
+        .where('creatorUid', isEqualTo: uid)
+        .orderBy('createdAt', descending: true)
+        .snapshots();
+  }
+
+  // 特定ユーザーの返信一覧を取得 (Collection Group Query)
+  // ※ Firestoreコンソールでインデックスの作成が必要になる可能性があります
+  Stream<QuerySnapshot> getUserRepliesStream(String uid) {
+    return _firestore
+        .collectionGroup('replies')
         .where('creatorUid', isEqualTo: uid)
         .orderBy('createdAt', descending: true)
         .snapshots();
@@ -533,27 +562,62 @@ class FirestoreService {
         .snapshots();
   }
 
-  // リツイートの切り替え
-  Future<void> toggleRetweet(String postId) async {
+  // リツイートの切り替え (仕様変更: postsコレクションに repost として追加)
+  Future<void> toggleRetweet(String originalPostId) async {
     if (currentUserId == null) return;
 
-    DocumentReference postRef = _firestore.collection('posts').doc(postId);
-    DocumentReference repostRef = postRef
-        .collection('reposts')
-        .doc(currentUserId);
+    // 既にリツイート済みかチェック
+    final query =
+        await _firestore
+            .collection('posts')
+            .where('creatorUid', isEqualTo: currentUserId)
+            .where('repostOf', isEqualTo: originalPostId)
+            .get();
 
-    DocumentSnapshot repostDoc = await repostRef.get();
     WriteBatch batch = _firestore.batch();
+    DocumentReference originalPostRef = _firestore
+        .collection('posts')
+        .doc(originalPostId);
 
-    if (repostDoc.exists) {
-      batch.delete(repostRef);
-      batch.update(postRef, {'repostCount': FieldValue.increment(-1)});
+    if (query.docs.isNotEmpty) {
+      // リツイート解除: 該当の投稿を削除
+      for (var doc in query.docs) {
+        batch.delete(doc.reference);
+      }
+      batch.update(originalPostRef, {'repostCount': FieldValue.increment(-1)});
     } else {
-      batch.set(repostRef, {
-        'repostedAt': FieldValue.serverTimestamp(),
-        'userUid': currentUserId,
+      // リツイート実行: 新しい投稿として作成
+      DocumentSnapshot originalSnap = await originalPostRef.get();
+      if (!originalSnap.exists) return; // 元の投稿がない場合
+
+      Map<String, dynamic> originalData =
+          originalSnap.data() as Map<String, dynamic>;
+
+      DocumentReference newPostRef = _firestore.collection('posts').doc();
+      DocumentSnapshot userDoc =
+          await _firestore.collection('users').doc(currentUserId).get();
+      final userData = userDoc.data() as Map<String, dynamic>;
+
+      batch.set(newPostRef, {
+        'isRepost': true,
+        'repostOf': originalPostId,
+        'createdAt': FieldValue.serverTimestamp(),
+        'creatorUid': currentUserId,
+        'creatorName': userData['displayName'],
+        'creatorUsername': userData['username'],
+        'creatorIconUrl': userData['iconUrl'],
+        // 元の投稿データをコピーして表示用に保持
+        'originalText': originalData['text'],
+        'originalCreatorName': originalData['creatorName'],
+        'originalCreatorUsername': originalData['creatorUsername'],
+        'originalCreatorIconUrl': originalData['creatorIconUrl'],
+        'likeCount': 0,
+        'replyCount': 0,
+        'repostCount': 0,
+        'likedBy': [],
       });
-      batch.update(postRef, {'repostCount': FieldValue.increment(1)});
+
+      batch.update(originalPostRef, {'repostCount': FieldValue.increment(1)});
     }
     await batch.commit();
   }
@@ -563,11 +627,10 @@ class FirestoreService {
     if (currentUserId == null) return Stream.value(false);
     return _firestore
         .collection('posts')
-        .doc(postId)
-        .collection('reposts')
-        .doc(currentUserId)
+        .where('creatorUid', isEqualTo: currentUserId)
+        .where('repostOf', isEqualTo: postId)
         .snapshots()
-        .map((doc) => doc.exists);
+        .map((snapshot) => snapshot.docs.isNotEmpty);
   }
 
   // ==========================================
@@ -698,8 +761,12 @@ class FirestoreService {
         });
   }
 
-  // メッセージ送信
-  Future<void> sendMessage(String chatRoomId, String text) async {
+  // メッセージ送信 (画像対応)
+  Future<void> sendMessage(
+    String chatRoomId,
+    String text, {
+    String? imageUrl,
+  }) async {
     if (currentUserId == null) return;
     DocumentSnapshot userDoc =
         await _firestore.collection('users').doc(currentUserId).get();
@@ -711,6 +778,7 @@ class FirestoreService {
         (userDoc.data() as Map<String, dynamic>)['iconUrl'] ?? '';
 
     var timestamp = FieldValue.serverTimestamp();
+    String messagePreview = imageUrl != null ? '画像が送信されました' : text;
 
     await _firestore
         .collection('chat_rooms')
@@ -722,6 +790,7 @@ class FirestoreService {
           'senderName': myDisplayName,
           'senderIconUrl': myIconUrl,
           'text': text,
+          'imageUrl': imageUrl, // 画像URLを追加
           'isDeleted': false,
           'sentAt': timestamp,
         });
@@ -739,7 +808,7 @@ class FirestoreService {
     }
 
     await _firestore.collection('chat_rooms').doc(chatRoomId).update({
-      'lastMessage': text,
+      'lastMessage': messagePreview,
       'lastMessageAt': timestamp,
       'lastMessageSender': myUsername,
       'unreadCounts': unreadCounts,
@@ -761,7 +830,7 @@ class FirestoreService {
         .doc(chatRoomId)
         .collection('messages')
         .doc(messageId)
-        .update({'isDeleted': true, 'text': 'メッセージは削除されました'});
+        .update({'isDeleted': true, 'text': 'メッセージは削除されました', 'imageUrl': null});
   }
 
   // メッセージ一覧
@@ -777,6 +846,7 @@ class FirestoreService {
   // ==========================================
   // 5. イベント・セットリスト・グッズ・新機能
   // ==========================================
+  // (以降は変更なし、既存コードを維持)
 
   // 参加予定ライブの追加
   Future<String> addScheduledLive({
@@ -804,7 +874,6 @@ class FirestoreService {
     }
   }
 
-  // 参加予定ライブの一覧を取得
   Stream<QuerySnapshot> getScheduledLivesStream() {
     if (currentUserId == null) return Stream.empty();
     return _firestore
@@ -815,7 +884,6 @@ class FirestoreService {
         .snapshots();
   }
 
-  // 参加予定ライブを削除
   Future<void> deleteScheduledLive(String liveDocId) async {
     if (currentUserId == null) return;
     await _firestore
@@ -826,7 +894,6 @@ class FirestoreService {
         .delete();
   }
 
-  // セットリスト追加
   Future<String> addSetlist({
     required String artistName,
     required String eventName,
@@ -857,7 +924,6 @@ class FirestoreService {
     }
   }
 
-  // セットリスト一覧 (最新)
   Stream<QuerySnapshot> getRecentSetlistsStream() {
     return _firestore
         .collection('setlists')
@@ -866,7 +932,6 @@ class FirestoreService {
         .snapshots();
   }
 
-  // セットリスト検索
   Stream<QuerySnapshot> searchSetlistsStream(String searchTerm) {
     if (searchTerm.isEmpty) return Stream.empty();
     return _firestore
@@ -878,7 +943,6 @@ class FirestoreService {
         .snapshots();
   }
 
-  // 自分のセットリスト一覧
   Stream<QuerySnapshot> getMySetlistsStream() {
     if (currentUserId == null) return Stream.empty();
     return _firestore
@@ -888,7 +952,6 @@ class FirestoreService {
         .snapshots();
   }
 
-  // セットリスト削除
   Future<String> deleteSetlist(String setlistId) async {
     if (currentUserId == null) return "ログインしていません";
     try {
@@ -908,7 +971,6 @@ class FirestoreService {
     }
   }
 
-  // セットリスト更新
   Future<String> updateSetlist({
     required String setlistId,
     required String artistName,
@@ -939,7 +1001,6 @@ class FirestoreService {
     }
   }
 
-  // グッズ交換投稿
   Future<String> addGoodsPost({
     required String venueName,
     required String giveItemName,
@@ -971,7 +1032,6 @@ class FirestoreService {
     }
   }
 
-  // グッズ交換の検索
   Stream<QuerySnapshot> getGoodsPostsStream(String venueSearchTerm) {
     if (venueSearchTerm.isEmpty) return Stream.empty();
     return _firestore
@@ -984,7 +1044,6 @@ class FirestoreService {
         .snapshots();
   }
 
-  // 自分のグッズ投稿一覧
   Stream<QuerySnapshot> getMyGoodsPostsStream() {
     if (currentUserId == null) return Stream.empty();
     return _firestore
@@ -995,7 +1054,6 @@ class FirestoreService {
         .snapshots();
   }
 
-  // グッズ交換の更新
   Future<String> updateGoodsPost({
     required String postId,
     required String venueName,
@@ -1026,7 +1084,6 @@ class FirestoreService {
     }
   }
 
-  // グッズ交換の削除
   Future<String> deleteGoodsPost(String postId) async {
     if (currentUserId == null) return "ログインしていません";
     try {
@@ -1043,7 +1100,6 @@ class FirestoreService {
     }
   }
 
-  // マッチング希望
   Future<String> requestGoodsMatch(String postId) async {
     if (currentUserId == null) return "ログインしていません";
     try {
@@ -1068,7 +1124,6 @@ class FirestoreService {
     }
   }
 
-  // マッチング希望者一覧
   Stream<QuerySnapshot> getGoodsMatchRequestsStream(String postId) {
     return _firestore
         .collection('goods_posts')
@@ -1078,7 +1133,6 @@ class FirestoreService {
         .snapshots();
   }
 
-  // マッチング承認 -> チャットルームIDを返す
   Future<String> approveGoodsMatch(String postId, String requesterUid) async {
     if (currentUserId == null) return "error:ログインしていません";
     try {
@@ -1103,8 +1157,6 @@ class FirestoreService {
       return "error:${e.toString()}";
     }
   }
-
-  // --- 新機能 (同行募集) ---
 
   Future<String> addCompanionPost({
     required String artistName,
@@ -1136,7 +1188,6 @@ class FirestoreService {
     }
   }
 
-  // 同行者募集の更新
   Future<String> updateCompanionPost({
     required String postId,
     required String artistName,
@@ -1160,7 +1211,6 @@ class FirestoreService {
     }
   }
 
-  // 同行者募集の削除
   Future<String> deleteCompanionPost(String postId) async {
     if (currentUserId == null) return "ログインしていません";
     try {
@@ -1245,8 +1295,6 @@ class FirestoreService {
       return "error:${e.toString()}";
     }
   }
-
-  // --- 新機能 (ライブ体験記) ---
 
   Future<String> addLiveReport({
     required String artistName,
@@ -1338,8 +1386,6 @@ class FirestoreService {
         .orderBy('createdAt', descending: true)
         .snapshots();
   }
-
-  // --- 新機能 (フォトアルバム) ---
 
   Future<String> addPhotoAlbum({
     required String title,

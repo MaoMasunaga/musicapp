@@ -1,8 +1,8 @@
 import 'dart:io'; // File型
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart'; // 画像選択
+import 'package:image_cropper/image_cropper.dart'; // トリミング
 import '../../module/firestore_service.dart';
-import 'package:cloud_firestore/cloud_firestore.dart'; // DocumentSnapshot用
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -16,7 +16,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final ImagePicker _picker = ImagePicker();
 
   // コントローラー
-  late TextEditingController _usernameController; // 表示用（編集不可にする場合も）
+  late TextEditingController _usernameController;
   late TextEditingController _displayNameController;
   late TextEditingController _bioController;
   late TextEditingController _favoriteSongController;
@@ -49,16 +49,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
-  // 現在のプロフィール情報を読み込んでフォームにセット
   Future<void> _loadCurrentUser() async {
     final uid = _firestoreService.currentUserId;
     if (uid == null) return;
-
-    // FirestoreServiceに本来は getUserStream ではなく get メソッドもあると良いが、
-    // ここでは簡易的にStreamの最初の値を取得するか、直接Firestoreを叩く
-    // (今回は直接FirestoreService経由でデータ取得メソッドを作る手間を省き、Firestoreを直接参照例)
-    // 良い設計にするならServiceに `Future<DocumentSnapshot> getUser(String uid)` を作るべきですが
-    // 既存の `getCurrentUserStream` を使って1回だけ取得します。
 
     var snapshot = await _firestoreService.getCurrentUserStream().first;
     if (snapshot.exists) {
@@ -76,19 +69,40 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
-  // 画像を選択するメソッド
+  // 画像を選択してトリミングするメソッド
   Future<void> _pickImage(bool isHeader) async {
     final XFile? pickedFile = await _picker.pickImage(
       source: ImageSource.gallery,
     );
     if (pickedFile != null) {
-      setState(() {
-        if (isHeader) {
-          _newHeaderFile = File(pickedFile.path);
-        } else {
-          _newIconFile = File(pickedFile.path);
-        }
-      });
+      // トリミング処理
+      CroppedFile? croppedFile = await ImageCropper().cropImage(
+        sourcePath: pickedFile.path,
+        aspectRatio:
+            isHeader
+                ? const CropAspectRatio(ratioX: 3, ratioY: 1) // ヘッダーは横長
+                : const CropAspectRatio(ratioX: 1, ratioY: 1), // アイコンは正方形
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: '編集',
+            toolbarColor: Colors.black,
+            toolbarWidgetColor: Colors.white,
+            initAspectRatio: CropAspectRatioPreset.original,
+            lockAspectRatio: true,
+          ),
+          IOSUiSettings(title: '編集'),
+        ],
+      );
+
+      if (croppedFile != null) {
+        setState(() {
+          if (isHeader) {
+            _newHeaderFile = File(croppedFile.path);
+          } else {
+            _newIconFile = File(croppedFile.path);
+          }
+        });
+      }
     }
   }
 
@@ -240,7 +254,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                 color: Colors.white54,
                               ),
 
-                            // オーバーレイ
                             Container(
                               color: Colors.black26,
                               child: const Center(
@@ -317,7 +330,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     label: 'お気に入りの楽曲',
                   ),
                   const SizedBox(height: 16),
-                  // ユーザーID (編集不可)
                   TextField(
                     controller: _usernameController,
                     enabled: false,

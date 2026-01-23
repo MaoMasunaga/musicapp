@@ -6,6 +6,7 @@ import '../home/post_card.dart'; // 投稿カード利用
 import 'edit_profile_screen.dart';
 import 'following_list_screen.dart';
 import 'followers_list_screen.dart';
+import '../home/post_detail_screen.dart'; // 返信元の詳細へ飛ぶため
 
 class ProfileScreen extends StatefulWidget {
   final String? userId;
@@ -60,6 +61,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   SliverAppBar(
                     backgroundColor: const Color(0xFF29282D),
                     pinned: true,
+                    expandedHeight: 250, // ヘッダーの高さを確保
+                    flexibleSpace: FlexibleSpaceBar(
+                      background: _buildHeaderAndIcon(
+                        headerUrl,
+                        iconUrl,
+                        favSong?['trackName'] ?? '',
+                      ),
+                    ),
                     actions: [
                       if (isMe)
                         TextButton(
@@ -89,67 +98,90 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                   ),
                   SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildHeaderAndIcon(
-                          headerUrl,
-                          iconUrl,
-                          favSong?['trackName'] ?? '',
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            displayName,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            username,
+                            style: const TextStyle(color: Colors.grey),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            bio,
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
                             children: [
-                              Text(
-                                displayName,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.bold,
+                              GestureDetector(
+                                onTap:
+                                    () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder:
+                                            (_) => FollowingListScreen(
+                                              userId: targetUserId,
+                                            ),
+                                      ),
+                                    ),
+                                child: Row(
+                                  children: [
+                                    Text(
+                                      following,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const Text(
+                                      " フォロー ",
+                                      style: TextStyle(color: Colors.grey),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              Text(
-                                username,
-                                style: const TextStyle(color: Colors.grey),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                bio,
-                                style: const TextStyle(color: Colors.white),
-                              ),
-                              const SizedBox(height: 16),
-                              Row(
-                                children: [
-                                  Text(
-                                    following,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
+                              const SizedBox(width: 16),
+                              GestureDetector(
+                                onTap:
+                                    () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder:
+                                            (_) => FollowersListScreen(
+                                              userId: targetUserId,
+                                            ),
+                                      ),
                                     ),
-                                  ),
-                                  const Text(
-                                    " フォロー ",
-                                    style: TextStyle(color: Colors.grey),
-                                  ),
-                                  Text(
-                                    followers,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
+                                child: Row(
+                                  children: [
+                                    Text(
+                                      followers,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
-                                  ),
-                                  const Text(
-                                    " フォロワー",
-                                    style: TextStyle(color: Colors.grey),
-                                  ),
-                                ],
+                                    const Text(
+                                      " フォロワー",
+                                      style: TextStyle(color: Colors.grey),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   SliverPersistentHeader(
@@ -175,24 +207,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   _buildPostList(
                     _firestoreService.getUserPostsStream(targetUserId),
                   ),
-                  const Center(
-                    child: Text(
-                      "返信 (未実装)",
-                      style: TextStyle(color: Colors.grey),
-                    ),
+                  _buildReplyList(
+                    _firestoreService.getUserRepliesStream(targetUserId),
                   ),
                   _buildPostList(
                     _firestoreService.getLikedPostsStream(targetUserId),
-                  ), // いいね一覧
+                  ),
+                  // アルバムと体験記は本来ユーザーでフィルタリングする必要がありますが、今回は既存の全件ストリームを仮配置
+                  // ※本来はFirestoreServiceにユーザーID指定のメソッドを追加推奨
                   const Center(
                     child: Text(
-                      "アルバム (未実装)",
+                      "ユーザーごとのアルバム機能はハブからアクセスしてください",
                       style: TextStyle(color: Colors.grey),
                     ),
                   ),
                   const Center(
                     child: Text(
-                      "体験記 (未実装)",
+                      "ユーザーごとの体験記機能はハブからアクセスしてください",
                       style: TextStyle(color: Colors.grey),
                     ),
                   ),
@@ -227,9 +258,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _buildReplyList(Stream<QuerySnapshot> stream) {
+    return StreamBuilder<QuerySnapshot>(
+      stream: stream,
+      builder: (context, snapshot) {
+        if (!snapshot.hasData)
+          return const Center(child: CircularProgressIndicator());
+        if (snapshot.data!.docs.isEmpty)
+          return const Center(
+            child: Text("返信がありません", style: TextStyle(color: Colors.grey)),
+          );
+
+        return ListView.builder(
+          itemCount: snapshot.data!.docs.length,
+          itemBuilder: (context, index) {
+            var doc = snapshot.data!.docs[index];
+            var data = doc.data() as Map<String, dynamic>;
+            // 親の投稿IDは subcollection の親を参照する必要があるが、
+            // collectionGroupクエリの結果から直接親IDを取るのは少し複雑。
+            // ここでは簡易表示にとどめるか、設計を見直す必要がある。
+            // 今回はテキストと日付のみ表示
+            return ListTile(
+              title: Text(
+                data['text'] ?? '',
+                style: const TextStyle(color: Colors.white),
+              ),
+              subtitle: Text(
+                _formatDate(data['createdAt'] ?? Timestamp.now()),
+                style: const TextStyle(color: Colors.grey),
+              ),
+              tileColor: Colors.grey[900],
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildHeaderAndIcon(String headerUrl, String iconUrl, String song) {
     return SizedBox(
-      height: 200,
+      height: 250,
       child: Stack(
         alignment: Alignment.bottomLeft,
         children: [
@@ -237,7 +305,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             top: 0,
             left: 0,
             right: 0,
-            height: 150,
+            height: 200,
             child:
                 headerUrl.isNotEmpty
                     ? Image.network(headerUrl, fit: BoxFit.cover)
@@ -246,19 +314,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Positioned(
             bottom: 0,
             left: 16,
-            child: CircleAvatar(
-              radius: 40,
-              backgroundImage:
-                  iconUrl.isNotEmpty ? NetworkImage(iconUrl) : null,
-              child:
-                  iconUrl.isEmpty ? const Icon(Icons.person, size: 40) : null,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: const BoxDecoration(
+                color: Color(0xFF29282D),
+                shape: BoxShape.circle,
+              ),
+              child: CircleAvatar(
+                radius: 40,
+                backgroundImage:
+                    iconUrl.isNotEmpty ? NetworkImage(iconUrl) : null,
+                child:
+                    iconUrl.isEmpty ? const Icon(Icons.person, size: 40) : null,
+              ),
             ),
           ),
           if (song.isNotEmpty)
             Positioned(
-              bottom: 10,
+              bottom: 60,
               right: 16,
-              child: Chip(label: Text("🎵 $song")),
+              child: Chip(
+                label: Text("🎵 $song"),
+                backgroundColor: Colors.black54,
+                labelStyle: const TextStyle(color: Colors.white),
+              ),
             ),
         ],
       ),
@@ -266,7 +345,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-// _SliverAppBarDelegate は以前と同じなので省略（必要なら前のコードからコピー）
 class _SliverAppBarDelegate extends SliverPersistentHeaderDelegate {
   final TabBar _tabBar;
   _SliverAppBarDelegate(this._tabBar);

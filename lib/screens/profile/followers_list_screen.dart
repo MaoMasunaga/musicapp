@@ -1,10 +1,15 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../../module/firestore_service.dart';
+import 'profile_screen.dart';
 
 class FollowersListScreen extends StatelessWidget {
-  const FollowersListScreen({super.key});
+  final String userId;
+  const FollowersListScreen({super.key, required this.userId});
 
   @override
   Widget build(BuildContext context) {
+    final FirestoreService service = FirestoreService();
     return Scaffold(
       backgroundColor: const Color(0xFF29282D),
       appBar: AppBar(
@@ -12,39 +17,56 @@ class FollowersListScreen extends StatelessWidget {
         backgroundColor: const Color(0xFF29282D),
         elevation: 0,
       ),
-      body: ListView.builder(
-        itemCount: 10, // ダミーのユーザー数
-        itemBuilder: (context, index) {
-          return ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-            title: Text(
-              'User_Follower_$index',
-              style: const TextStyle(color: Colors.white),
-            ),
-            subtitle: Text(
-              '@follower_user_$index',
-              style: const TextStyle(color: Colors.grey),
-            ),
-            // フォローバックしてない場合のボタン（ダミー）
-            trailing: OutlinedButton(
-              onPressed: () {
-                /* フォローバック処理 */
-              },
-              style: OutlinedButton.styleFrom(
-                backgroundColor: Colors.white, // フォローボタンは白
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
-              child: const Text(
-                'フォロー',
-                style: TextStyle(
-                  color: Colors.black,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: service.getFollowersListStream(userId),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData)
+            return const Center(child: CircularProgressIndicator());
+          if (snapshot.data!.docs.isEmpty)
+            return const Center(
+              child: Text("フォロワーはいません", style: TextStyle(color: Colors.grey)),
+            );
+
+          return ListView.builder(
+            itemCount: snapshot.data!.docs.length,
+            itemBuilder: (context, index) {
+              String targetUid = snapshot.data!.docs[index].id;
+              return StreamBuilder<DocumentSnapshot>(
+                stream: service.getUserStream(targetUid),
+                builder: (context, userSnap) {
+                  if (!userSnap.hasData) return const SizedBox();
+                  if (!userSnap.data!.exists) return const SizedBox();
+                  var userData = userSnap.data!.data() as Map<String, dynamic>;
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundImage:
+                          userData['iconUrl'] != ""
+                              ? NetworkImage(userData['iconUrl'])
+                              : null,
+                      child:
+                          userData['iconUrl'] == ""
+                              ? const Icon(Icons.person)
+                              : null,
+                    ),
+                    title: Text(
+                      userData['displayName'] ?? '名無し',
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      '@${userData['username']}',
+                      style: const TextStyle(color: Colors.grey),
+                    ),
+                    onTap:
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ProfileScreen(userId: targetUid),
+                          ),
+                        ),
+                  );
+                },
+              );
+            },
           );
         },
       ),

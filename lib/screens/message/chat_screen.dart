@@ -2,7 +2,9 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart'; // 日付フォーマット
 import '../../module/firestore_service.dart';
+import '../profile/profile_screen.dart'; // プロフィール画面へ遷移
 
 class ChatScreen extends StatefulWidget {
   final String chatRoomId;
@@ -29,6 +31,21 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_ctrl.text.trim().isEmpty) return;
     _firestoreService.sendMessage(widget.chatRoomId, _ctrl.text);
     _ctrl.clear();
+  }
+
+  // 画像送信
+  Future<void> _sendImage() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.gallery);
+    if (picked != null) {
+      // まずStorageにアップロード
+      String url = await _firestoreService.uploadImage(
+        File(picked.path),
+        'chat_images/${DateTime.now().millisecondsSinceEpoch}_${picked.name}',
+      );
+      // URL付きでメッセージ送信
+      await _firestoreService.sendMessage(widget.chatRoomId, "", imageUrl: url);
+    }
   }
 
   // グループ画像変更
@@ -109,66 +126,134 @@ class _ChatScreenState extends State<ChatScreen> {
                         d['senderId'] == _firestoreService.currentUserId;
                     bool isDeleted = d['isDeleted'] ?? false;
 
+                    var sentAt = d['sentAt'] as Timestamp?;
+                    String timeString =
+                        sentAt != null
+                            ? DateFormat('HH:mm').format(sentAt.toDate())
+                            : '';
+
                     return GestureDetector(
                       onLongPress: () => _confirmDelete(doc.id, isMe),
                       child: Container(
-                        alignment:
-                            isMe ? Alignment.centerRight : Alignment.centerLeft,
-                        padding: const EdgeInsets.all(8),
-                        child: Column(
-                          crossAxisAlignment:
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisAlignment:
                               isMe
-                                  ? CrossAxisAlignment.end
-                                  : CrossAxisAlignment.start,
+                                  ? MainAxisAlignment.end
+                                  : MainAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             if (!isMe) ...[
-                              Row(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 10,
-                                    backgroundImage:
-                                        d['senderIconUrl'] != ""
-                                            ? NetworkImage(d['senderIconUrl'])
-                                            : null,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    d['senderName'],
-                                    style: const TextStyle(
-                                      color: Colors.grey,
-                                      fontSize: 12,
+                              GestureDetector(
+                                onTap:
+                                    () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder:
+                                            (_) => ProfileScreen(
+                                              userId: d['senderId'],
+                                            ),
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                            Container(
-                              margin: const EdgeInsets.only(top: 4),
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color:
-                                    isDeleted
-                                        ? Colors.grey[800]
-                                        : (isMe
-                                            ? Colors.orangeAccent
-                                            : Colors.grey[700]),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Text(
-                                isDeleted ? "メッセージは削除されました" : d['text'],
-                                style: TextStyle(
-                                  color:
-                                      isDeleted
-                                          ? Colors.grey
-                                          : (isMe
-                                              ? Colors.black
-                                              : Colors.white),
-                                  fontStyle:
-                                      isDeleted
-                                          ? FontStyle.italic
-                                          : FontStyle.normal,
+                                child: CircleAvatar(
+                                  radius: 16,
+                                  backgroundImage:
+                                      d['senderIconUrl'] != ""
+                                          ? NetworkImage(d['senderIconUrl'])
+                                          : null,
+                                  child:
+                                      d['senderIconUrl'] == ""
+                                          ? const Icon(Icons.person, size: 16)
+                                          : null,
                                 ),
                               ),
+                              const SizedBox(width: 8),
+                            ],
+                            Column(
+                              crossAxisAlignment:
+                                  isMe
+                                      ? CrossAxisAlignment.end
+                                      : CrossAxisAlignment.start,
+                              children: [
+                                if (!isMe)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      left: 4,
+                                      bottom: 2,
+                                    ),
+                                    child: Text(
+                                      d['senderName'] ?? '',
+                                      style: const TextStyle(
+                                        color: Colors.grey,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                  ),
+
+                                if (d['imageUrl'] != null && !isDeleted)
+                                  Container(
+                                    margin: const EdgeInsets.only(bottom: 4),
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 200,
+                                      maxHeight: 200,
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Image.network(
+                                        d['imageUrl'],
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                  ),
+
+                                if (d['text'] != null &&
+                                        (d['text'] as String).isNotEmpty ||
+                                    isDeleted)
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          isDeleted
+                                              ? Colors.grey[800]
+                                              : (isMe
+                                                  ? Colors.orangeAccent
+                                                  : Colors.grey[700]),
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: Text(
+                                      isDeleted ? "メッセージは削除されました" : d['text'],
+                                      style: TextStyle(
+                                        color:
+                                            isDeleted
+                                                ? Colors.grey
+                                                : (isMe
+                                                    ? Colors.black
+                                                    : Colors.white),
+                                        fontStyle:
+                                            isDeleted
+                                                ? FontStyle.italic
+                                                : FontStyle.normal,
+                                      ),
+                                    ),
+                                  ),
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: 2,
+                                    right: 4,
+                                    left: 4,
+                                  ),
+                                  child: Text(
+                                    timeString,
+                                    style: const TextStyle(
+                                      color: Colors.grey,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -183,6 +268,10 @@ class _ChatScreenState extends State<ChatScreen> {
             padding: const EdgeInsets.all(8.0),
             child: Row(
               children: [
+                IconButton(
+                  icon: const Icon(Icons.image, color: Colors.grey),
+                  onPressed: _sendImage,
+                ),
                 Expanded(
                   child: TextField(
                     controller: _ctrl,
@@ -190,6 +279,16 @@ class _ChatScreenState extends State<ChatScreen> {
                     decoration: const InputDecoration(
                       hintText: "メッセージ...",
                       hintStyle: TextStyle(color: Colors.grey),
+                      filled: true,
+                      fillColor: Colors.grey,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(20)),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                     ),
                   ),
                 ),
