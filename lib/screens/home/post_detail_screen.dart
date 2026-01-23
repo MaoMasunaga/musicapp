@@ -92,41 +92,53 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         itemBuilder: (context, index) {
                           var data =
                               replies[index].data() as Map<String, dynamic>;
-                          return ListTile(
-                            leading: const CircleAvatar(
-                              child: Icon(Icons.person),
-                            ),
-                            title: Row(
-                              children: [
-                                Text(
-                                  data['creatorName'] ?? '名無し',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                          String uid = data['creatorUid'] ?? '';
+                          return StreamBuilder<DocumentSnapshot>(
+                            stream: _firestoreService.getUserStream(uid),
+                            builder: (context, userSnapshot) {
+                              String iconUrl = '';
+                              if (userSnapshot.hasData && userSnapshot.data!.exists) {
+                                var userData = userSnapshot.data!.data() as Map<String, dynamic>;
+                                iconUrl = userData['iconUrl'] ?? '';
+                              }
+                              return ListTile(
+                                leading: CircleAvatar(
+                                  backgroundImage: iconUrl.isNotEmpty ? NetworkImage(iconUrl) : null,
+                                  child: iconUrl.isEmpty ? const Icon(Icons.person) : null,
                                 ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  data['creatorUsername'] ?? '',
-                                  style: TextStyle(
-                                    color: Colors.grey[500],
-                                    fontSize: 12,
-                                  ),
+                                title: Row(
+                                  children: [
+                                    Text(
+                                      data['creatorName'] ?? '名無し',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      data['creatorUsername'] ?? '',
+                                      style: TextStyle(
+                                        color: Colors.grey[500],
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      _formatDate(data['createdAt']),
+                                      style: TextStyle(
+                                        color: Colors.grey[600],
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const Spacer(),
-                                Text(
-                                  _formatDate(data['createdAt']),
-                                  style: TextStyle(
-                                    color: Colors.grey[600],
-                                    fontSize: 12,
-                                  ),
+                                subtitle: Text(
+                                  data['text'] ?? '',
+                                  style: const TextStyle(color: Colors.white),
                                 ),
-                              ],
-                            ),
-                            subtitle: Text(
-                              data['text'] ?? '',
-                              style: const TextStyle(color: Colors.white),
-                            ),
+                              );
+                            },
                           );
                         },
                       );

@@ -66,38 +66,56 @@ class PersonalDmTab extends StatelessWidget {
                 (otherIndex >= 0 && otherIndex < memberNames.length)
                     ? memberNames[otherIndex]
                     : '不明な相手';
+            
+            // 相手のUIDを取得
+            String otherUserId = (otherIndex >= 0 && otherIndex < members.length)
+                ? members[otherIndex]
+                : '';
             // ▲▲▲ 修正完了 ▲▲▲
 
-            return ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-              title: Text(
-                otherUserName,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              subtitle: Text(
-                data['lastMessage'] ?? '',
-                style: TextStyle(color: Colors.grey[400]),
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Text(
-                data['lastMessageAt'] != null
-                    ? _formatDate(data['lastMessageAt'])
-                    : '',
-                style: TextStyle(color: Colors.grey[500], fontSize: 12),
-              ),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder:
-                        (context) => ChatScreen(
-                          chatRoomId: doc.id,
-                          receiverName: otherUserName,
-                        ),
+            return StreamBuilder<DocumentSnapshot>(
+              stream: firestoreService.getUserStream(otherUserId),
+              builder: (context, userSnapshot) {
+                String iconUrl = '';
+                if (userSnapshot.hasData && userSnapshot.data!.exists) {
+                  var userData = userSnapshot.data!.data() as Map<String, dynamic>;
+                  iconUrl = userData['iconUrl'] ?? '';
+                }
+                return ListTile(
+                  leading: CircleAvatar(
+                    backgroundImage: iconUrl.isNotEmpty ? NetworkImage(iconUrl) : null,
+                    child: iconUrl.isEmpty ? const Icon(Icons.person_outline) : null,
                   ),
+                  title: Text(
+                    otherUserName,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    data['lastMessage'] ?? '',
+                    style: TextStyle(color: Colors.grey[400]),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Text(
+                    data['lastMessageAt'] != null
+                        ? _formatDate(data['lastMessageAt'])
+                        : '',
+                    style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                  ),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder:
+                            (context) => ChatScreen(
+                              chatRoomId: doc.id,
+                              receiverName: otherUserName,
+                            ),
+                      ),
+                    );
+                  },
                 );
               },
             );
