@@ -92,27 +92,16 @@ class NotificationService {
         print('Message also contained a notification: ${message.notification}');
         _showLocalNotification(message);
       }
-<<<<<<< HEAD
 
       // 通知タイプに応じた処理
       _handleNotificationData(message.data);
-=======
->>>>>>> c18030dea38e450a6f584a7e15bb3c748da6f865
     });
 
     // バックグラウンドメッセージハンドラ
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
       print('Message clicked!');
       print('Message data: ${message.data}');
-<<<<<<< HEAD
-      
-      // 通知をクリックされた時の処理
-      _handleNotificationClick(message.data);
-=======
->>>>>>> c18030dea38e450a6f584a7e15bb3c748da6f865
     });
-
-    _initialized = true;
   }
 
   /// Android 13+ の通知権限をリクエスト
@@ -234,7 +223,6 @@ class NotificationService {
       platformChannelSpecifics,
     );
   }
-<<<<<<< HEAD
 
   /// 通知データを処理
   void _handleNotificationData(Map<String, dynamic> data) {
@@ -291,6 +279,4 @@ class NotificationService {
         print('Unknown notification click type: $type');
     }
   }
-=======
->>>>>>> c18030dea38e450a6f584a7e15bb3c748da6f865
 }
