@@ -751,7 +751,7 @@ class FirestoreService {
         .map((snapshot) {
           int count = 0;
           for (var doc in snapshot.docs) {
-            var data = doc.data() as Map<String, dynamic>;
+            var data = doc.data();
             var unreads = data['unreadCounts'] as Map<String, dynamic>?;
             if (unreads != null) {
               count += (unreads[currentUserId] as int? ?? 0);
@@ -1422,4 +1422,36 @@ class FirestoreService {
         .orderBy('createdAt', descending: true)
         .snapshots();
   }
+
+  // ==========================================
+  // プッシュ通知関連
+  // ==========================================
+
+  /// FCMトークンをユーザードキュメントに保存
+  Future<void> saveFCMToken(String token) async {
+    try {
+      if (currentUserId == null) return;
+
+      await _firestore.collection('users').doc(currentUserId).update({
+        'fcmToken': token,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      // エラーハンドリング
+    }
+  }
+
+  /// ユーザーのFCMトークンを取得
+  Future<String?> getUserFCMToken(String userId) async {
+    try {
+      final doc = await _firestore.collection('users').doc(userId).get();
+      if (doc.exists) {
+        return doc.data()?['fcmToken'] as String?;
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
 }
+

@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../../module/firestore_service.dart';
 import '../home/post_card.dart'; // 投稿カード利用
 import 'edit_profile_screen.dart';
@@ -25,10 +24,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     targetUserId = widget.userId ?? _firestoreService.currentUserId ?? '';
     isMe = (targetUserId == _firestoreService.currentUserId);
-  }
-
-  String _formatDate(Timestamp timestamp) {
-    return DateFormat('yyyy.MM.dd').format(timestamp.toDate());
   }
 
   @override

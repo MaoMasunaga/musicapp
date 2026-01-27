@@ -1,5 +1,5 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../module/firestore_service.dart';
 import '../profile/profile_screen.dart';
 import 'post_detail_screen.dart';
@@ -66,20 +66,30 @@ class PostCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  GestureDetector(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => ProfileScreen(userId: uid),
+                  StreamBuilder<DocumentSnapshot>(
+                    stream: firestoreService.getUserStream(uid),
+                    builder: (context, userSnapshot) {
+                      String iconUrl = '';
+                      if (userSnapshot.hasData && userSnapshot.data!.exists) {
+                        var userData = userSnapshot.data!.data() as Map<String, dynamic>;
+                        iconUrl = userData['iconUrl'] ?? '';
+                      }
+                      return GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => ProfileScreen(userId: uid),
+                            ),
+                          );
+                        },
+                        child: CircleAvatar(
+                          radius: 20,
+                          backgroundImage: iconUrl.isNotEmpty ? NetworkImage(iconUrl) : null,
+                          child: iconUrl.isEmpty ? const Icon(Icons.person, size: 24) : null,
                         ),
                       );
                     },
-                    child: const Icon(
-                      Icons.account_circle,
-                      size: 40,
-                      color: Colors.grey,
-                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
