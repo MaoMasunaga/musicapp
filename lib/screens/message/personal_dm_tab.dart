@@ -1,10 +1,9 @@
-// このファイルの中身すべてを置き換えてください
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../module/firestore_service.dart'; // FirestoreServiceをインポート
 import 'chat_screen.dart'; // ChatScreenをインポート
 import 'package:intl/intl.dart'; // 日付フォーマット用
+import '../profile/profile_screen.dart'; // プロフィール画面をインポート
 
 class PersonalDmTab extends StatelessWidget {
   final FirestoreService firestoreService;
@@ -82,9 +81,19 @@ class PersonalDmTab extends StatelessWidget {
                   iconUrl = userData['iconUrl'] ?? '';
                 }
                 return ListTile(
-                  leading: CircleAvatar(
-                    backgroundImage: iconUrl.isNotEmpty ? NetworkImage(iconUrl) : null,
-                    child: iconUrl.isEmpty ? const Icon(Icons.person_outline) : null,
+                  leading: GestureDetector(
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ProfileScreen(userId: otherUserId),
+                        ),
+                      );
+                    },
+                    child: CircleAvatar(
+                      backgroundImage: iconUrl.isNotEmpty ? NetworkImage(iconUrl) : null,
+                      child: iconUrl.isEmpty ? const Icon(Icons.person_outline) : null,
+                    ),
                   ),
                   title: Text(
                     otherUserName,

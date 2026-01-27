@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../module/firestore_service.dart'; // パスを確認してください
 import 'post_card.dart'; // PostCardをインポート
+import '../profile/profile_screen.dart'; // プロフィール画面をインポート
 
 class PostDetailScreen extends StatefulWidget {
   final String postId;
@@ -102,9 +103,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 iconUrl = userData['iconUrl'] ?? '';
                               }
                               return ListTile(
-                                leading: CircleAvatar(
-                                  backgroundImage: iconUrl.isNotEmpty ? NetworkImage(iconUrl) : null,
-                                  child: iconUrl.isEmpty ? const Icon(Icons.person) : null,
+                                leading: GestureDetector(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => ProfileScreen(userId: uid),
+                                      ),
+                                    );
+                                  },
+                                  child: CircleAvatar(
+                                    backgroundImage: iconUrl.isNotEmpty ? NetworkImage(iconUrl) : null,
+                                    child: iconUrl.isEmpty ? const Icon(Icons.person) : null,
+                                  ),
                                 ),
                                 title: Row(
                                   children: [

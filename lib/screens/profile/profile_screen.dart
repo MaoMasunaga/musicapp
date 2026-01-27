@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../module/firestore_service.dart';
 import '../home/post_card.dart'; // 投稿カード利用
 import 'edit_profile_screen.dart';
@@ -288,6 +289,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
       },
     );
+  }
+
+  String _formatDate(Timestamp? timestamp) {
+    if (timestamp == null) return '';
+    final now = DateTime.now();
+    final date = timestamp.toDate();
+    final diff = now.difference(date);
+
+    if (diff.inDays > 0) {
+      return DateFormat('MM/dd').format(date);
+    } else if (diff.inHours > 0) {
+      return '${diff.inHours}時間前';
+    } else if (diff.inMinutes > 0) {
+      return '${diff.inMinutes}分前';
+    } else {
+      return '今';
+    }
   }
 
   Widget _buildHeaderAndIcon(String headerUrl, String iconUrl, String song) {
