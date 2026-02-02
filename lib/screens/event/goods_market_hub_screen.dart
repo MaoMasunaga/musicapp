@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../module/firestore_service.dart'; // 相対パスに変更
 import 'create_goods_post_screen.dart'; // 登録フォーム画面
 import 'goods_requests_screen.dart'; // 希望者一覧画面
+import 'goods_detail_screen.dart'; // 詳細画面
 
 class GoodsMarketHubScreen extends StatefulWidget {
   const GoodsMarketHubScreen({super.key});
@@ -202,180 +203,191 @@ class _GoodsMarketHubScreenState extends State<GoodsMarketHubScreen> {
 
                     return Opacity(
                       opacity: isFulfilled ? 0.5 : 1.0,
-                      child: Card(
-                        color: const Color(0xFF333333),
-                        margin: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        elevation: 0,
-                        child: Padding(
-                          padding: const EdgeInsets.all(16.0),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // 成立済みバッジ
-                              if (isFulfilled)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.grey[700],
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    '成立',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => GoodsDetailScreen(goodsDoc: doc),
+                            ),
+                          );
+                        },
+                        child: Card(
+                          color: const Color(0xFF333333),
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          elevation: 0,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // 成立済みバッジ
+                                if (isFulfilled)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.grey[700],
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      '成立',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              if (isFulfilled) const SizedBox(height: 8),
+                                if (isFulfilled) const SizedBox(height: 8),
 
-                              Text(
-                                '【譲】${data['giveItemName']} (${data['giveItemType']})',
-                                style: const TextStyle(
-                                  color: Colors.orangeAccent,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                '【求】${data['getItemName']} (${data['getItemType']})',
-                                style: const TextStyle(
-                                  color: Colors.cyanAccent,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
-                              ),
-                              const Divider(height: 24, color: Colors.grey),
-
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    "投稿者: ${data['creatorUsername'] ?? 'N/A'}",
-                                    style: TextStyle(
-                                      color: Colors.grey[500],
-                                      fontSize: 12,
-                                    ),
+                                Text(
+                                  '【譲】${data['giveItemName']} (${data['giveItemType']})',
+                                  style: const TextStyle(
+                                    color: Colors.orangeAccent,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
                                   ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  '【求】${data['getItemName']} (${data['getItemType']})',
+                                  style: const TextStyle(
+                                    color: Colors.cyanAccent,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                                const Divider(height: 24, color: Colors.grey),
 
-                                  // ▼▼▼ ボタンのロジックを修正 ▼▼▼
-                                  if (isFulfilled)
-                                    // 成立済み
-                                    const SizedBox.shrink()
-                                  else if (_showMyPosts)
-                                    // 「自分の投稿」タブの場合
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          icon: Icon(
-                                            Icons.edit_outlined,
-                                            color: Colors.grey[600],
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      "投稿者: ${data['creatorUsername'] ?? 'N/A'}",
+                                      style: TextStyle(
+                                        color: Colors.grey[500],
+                                        fontSize: 12,
+                                      ),
+                                    ),
+
+                                    // ▼▼▼ ボタンのロジックを修正 ▼▼▼
+                                    if (isFulfilled)
+                                      // 成立済み
+                                      const SizedBox.shrink()
+                                    else if (_showMyPosts)
+                                      // 「自分の投稿」タブの場合
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            icon: Icon(
+                                              Icons.edit_outlined,
+                                              color: Colors.grey[600],
+                                            ),
+                                            onPressed: () {
+                                              // 編集画面へ
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder:
+                                                      (context) =>
+                                                          CreateGoodsPostScreen(
+                                                            existingGoodsPost:
+                                                                doc,
+                                                          ),
+                                                ),
+                                              );
+                                            },
                                           ),
-                                          onPressed: () {
-                                            // 編集画面へ
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder:
-                                                    (context) =>
-                                                        CreateGoodsPostScreen(
-                                                          existingGoodsPost:
-                                                              doc,
-                                                        ),
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                        IconButton(
-                                          icon: Icon(
-                                            Icons.delete_outline,
-                                            color: Colors.grey[600],
+                                          IconButton(
+                                            icon: Icon(
+                                              Icons.delete_outline,
+                                              color: Colors.grey[600],
+                                            ),
+                                            onPressed:
+                                                () => _deletePost(
+                                                  doc.id,
+                                                  data['giveItemName'],
+                                                ),
                                           ),
-                                          onPressed:
-                                              () => _deletePost(
-                                                doc.id,
-                                                data['giveItemName'],
+                                          ElevatedButton(
+                                            onPressed: () {
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder:
+                                                      (context) =>
+                                                          GoodsRequestsScreen(
+                                                            postId: doc.id,
+                                                          ),
+                                                ),
+                                              );
+                                            },
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Colors.grey[700],
+                                            ),
+                                            child: const Text(
+                                              '希望者',
+                                              style: TextStyle(
+                                                color: Colors.white,
                                               ),
-                                        ),
-                                        ElevatedButton(
-                                          onPressed: () {
-                                            Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder:
-                                                    (context) =>
-                                                        GoodsRequestsScreen(
-                                                          postId: doc.id,
-                                                        ),
-                                              ),
-                                            );
-                                          },
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: Colors.grey[700],
-                                          ),
-                                          child: const Text(
-                                            '希望者',
-                                            style: TextStyle(
-                                              color: Colors.white,
                                             ),
                                           ),
+                                        ],
+                                      )
+                                    else if (isMyPost)
+                                      // 「検索」タブで、自分の投稿の場合
+                                      ElevatedButton(
+                                        onPressed: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder:
+                                                  (context) =>
+                                                      GoodsRequestsScreen(
+                                                        postId: doc.id,
+                                                      ),
+                                            ),
+                                          );
+                                        },
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Colors.grey[700],
                                         ),
-                                      ],
-                                    )
-                                  else if (isMyPost)
-                                    // 「検索」タブで、自分の投稿の場合
-                                    ElevatedButton(
-                                      onPressed: () {
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder:
-                                                (context) =>
-                                                    GoodsRequestsScreen(
-                                                      postId: doc.id,
-                                                    ),
-                                          ),
-                                        );
-                                      },
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: Colors.grey[700],
+                                        child: const Text(
+                                          '希望者一覧を見る',
+                                          style: TextStyle(color: Colors.white),
+                                        ),
+                                      )
+                                    else
+                                      // 「検索」タブで、他人の投稿の場合
+                                      ElevatedButton(
+                                        onPressed: () {
+                                          _requestMatch(doc.id);
+                                        },
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Colors.blueAccent,
+                                        ),
+                                        child: const Text(
+                                          'マッチング希望',
+                                          style: TextStyle(color: Colors.white),
+                                        ),
                                       ),
-                                      child: const Text(
-                                        '希望者一覧を見る',
-                                        style: TextStyle(color: Colors.white),
-                                      ),
-                                    )
-                                  else
-                                    // 「検索」タブで、他人の投稿の場合
-                                    ElevatedButton(
-                                      onPressed: () {
-                                        _requestMatch(doc.id);
-                                      },
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: Colors.blueAccent,
-                                      ),
-                                      child: const Text(
-                                        'マッチング希望',
-                                        style: TextStyle(color: Colors.white),
-                                      ),
-                                    ),
-                                  // ▲▲▲ 修正完了 ▲▲▲
-                                ],
-                              ),
-                            ],
+                                    // ▲▲▲ 修正完了 ▲▲▲
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),

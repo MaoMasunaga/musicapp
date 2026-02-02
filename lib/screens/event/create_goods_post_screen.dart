@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart'; // (インポート追加)
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../module/firestore_service.dart'; // 相対パスに変更
 
 class CreateGoodsPostScreen extends StatefulWidget {
@@ -19,6 +21,9 @@ class CreateGoodsPostScreen extends StatefulWidget {
 class _CreateGoodsPostScreenState extends State<CreateGoodsPostScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final ImagePicker _picker = ImagePicker();
+  File? _pickedImage;
+  String? _existingImageUrl;
 
   final TextEditingController _venueController = TextEditingController();
   final TextEditingController _giveNameController = TextEditingController();
@@ -45,6 +50,8 @@ class _CreateGoodsPostScreenState extends State<CreateGoodsPostScreen> {
       _giveTypeController.text = data['giveItemType'] ?? '';
       _getNameController.text = data['getItemName'] ?? '';
       _getTypeController.text = data['getItemType'] ?? '';
+      // 既存画像があれば保持
+      _existingImageUrl = data['imageUrl'] ?? null;
     } else {
       // --- 新規作成モード ---
       _isEditMode = false;
@@ -71,6 +78,23 @@ class _CreateGoodsPostScreenState extends State<CreateGoodsPostScreen> {
     });
 
     String result;
+    String? uploadedImageUrl;
+
+    // 画像が選択されていれば先にアップロード
+    if (_pickedImage != null) {
+      try {
+        final path = 'goods_posts/${_firestoreService.currentUserId}/${DateTime.now().millisecondsSinceEpoch}.jpg';
+        uploadedImageUrl = await _firestoreService.uploadImage(_pickedImage!, path);
+      } catch (e) {
+        setState(() { _isLoading = false; });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('画像アップロードに失敗しました')),
+          );
+        }
+        return;
+      }
+    }
 
     // ▼▼▼ 編集モードかどうかの分岐を追加 ▼▼▼
     if (_isEditMode) {
@@ -82,6 +106,7 @@ class _CreateGoodsPostScreenState extends State<CreateGoodsPostScreen> {
         giveItemType: _giveTypeController.text,
         getItemName: _getNameController.text,
         getItemType: _getTypeController.text,
+        imageUrl: uploadedImageUrl ?? _existingImageUrl,
       );
     } else {
       // --- 新規作成処理 ---
@@ -91,6 +116,7 @@ class _CreateGoodsPostScreenState extends State<CreateGoodsPostScreen> {
         giveItemType: _giveTypeController.text,
         getItemName: _getNameController.text,
         getItemType: _getTypeController.text,
+        imageUrl: uploadedImageUrl ?? _existingImageUrl,
       );
     }
     // ▲▲▲ 修正完了 ▲▲▲
@@ -174,6 +200,9 @@ class _CreateGoodsPostScreenState extends State<CreateGoodsPostScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+              // 画像ピッカー
+              _buildImagePicker(),
+              const SizedBox(height: 12),
               _buildTextField(
                 controller: _giveNameController,
                 label: 'グッズ名',
@@ -251,5 +280,91 @@ class _CreateGoodsPostScreenState extends State<CreateGoodsPostScreen> {
       ),
       validator: validator,
     );
+  }
+
+  // 画像ピッカー UI
+  Widget _buildImagePicker() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_pickedImage != null)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.file(
+              _pickedImage!,
+              width: double.infinity,
+              height: 180,
+              fit: BoxFit.cover,
+            ),
+          )
+        else if (_existingImageUrl != null && _existingImageUrl!.isNotEmpty)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.network(
+              _existingImageUrl!,
+              width: double.infinity,
+              height: 180,
+              fit: BoxFit.cover,
+            ),
+          )
+        else
+          Container(
+            width: double.infinity,
+            height: 180,
+            decoration: BoxDecoration(
+              color: Colors.grey[800],
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Center(
+              child: Text(
+                '画像を追加できます',
+                style: TextStyle(color: Colors.grey[400]),
+              ),
+            ),
+          ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            ElevatedButton.icon(
+              onPressed: _pickImage,
+              icon: Icon(Icons.photo_library_outlined),
+              label: Text('画像を選択'),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.grey[700]),
+            ),
+            const SizedBox(width: 8),
+            if (_pickedImage != null || (_existingImageUrl != null && _existingImageUrl!.isNotEmpty))
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _pickedImage = null;
+                    _existingImageUrl = null;
+                  });
+                },
+                child: Text('削除', style: TextStyle(color: Colors.redAccent)),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickImage() async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 80,
+      );
+      if (picked != null) {
+        setState(() {
+          _pickedImage = File(picked.path);
+          // 新しく選んだら既存画像はクリアする
+          _existingImageUrl = null;
+        });
+      }
+    } catch (e) {
+      // ピック失敗は軽く無視
+    }
   }
 }

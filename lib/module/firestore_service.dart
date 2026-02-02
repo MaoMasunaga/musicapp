@@ -1007,6 +1007,7 @@ class FirestoreService {
     required String giveItemType,
     required String getItemName,
     required String getItemType,
+    String? imageUrl,
   }) async {
     if (currentUserId == null) return "ログインしていません";
     try {
@@ -1021,6 +1022,7 @@ class FirestoreService {
         'giveItemType': giveItemType,
         'getItemName': getItemName,
         'getItemType': getItemType,
+        'imageUrl': imageUrl ?? '',
         'creatorUid': currentUserId,
         'creatorUsername': username,
         'createdAt': FieldValue.serverTimestamp(),
@@ -1061,6 +1063,7 @@ class FirestoreService {
     required String giveItemType,
     required String getItemName,
     required String getItemType,
+    String? imageUrl,
   }) async {
     if (currentUserId == null) return "ログインしていません";
     try {
@@ -1077,6 +1080,7 @@ class FirestoreService {
         'giveItemType': giveItemType,
         'getItemName': getItemName,
         'getItemType': getItemType,
+        if (imageUrl != null) 'imageUrl': imageUrl,
       });
       return "success";
     } catch (e) {

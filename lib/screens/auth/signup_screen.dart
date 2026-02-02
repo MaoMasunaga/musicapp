@@ -27,6 +27,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
   String _usernameMessage = '';
 
   @override
+  void initState() {
+    super.initState();
+    // ユーザーID入力時に@を先頭に自動で付ける
+    _usernameController.addListener(() {
+      String text = _usernameController.text;
+      if (text.isNotEmpty && !text.startsWith('@')) {
+        _usernameController.text = '@$text';
+        // カーソル位置を末尾に移動
+        _usernameController.selection = TextSelection.fromPosition(
+          TextPosition(offset: _usernameController.text.length),
+        );
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _usernameController.dispose();
     _displayNameController.dispose();
